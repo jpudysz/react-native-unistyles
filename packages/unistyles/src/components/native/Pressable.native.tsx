@@ -24,6 +24,8 @@ const getStyles = (styleProps: Record<string, any> = {}) => {
     }
 
     return {
+        // Animated.createAnimatedComponent flattens the style array, so keep the other values
+        ...styleProps,
         // styles without C++ state
         ...styleProps[unistyleKey].uni__getStyles(),
         [unistyleKey]: styleProps[unistyleKey],
