@@ -1,0 +1,181 @@
+// View, Text and Image: Unistyles' own NitroUI views, rendered by a component with no hooks.
+import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { createElement as h, createRef, useState } from 'react'
+
+import { StyleSheet, Text, UnistylesRuntime, View } from '../index'
+import { FakeController, type FakeView, nativeStats, processColor, renderRoot } from './react/fake-renderer'
+import { layoutStats } from './react/preload'
+import { findAll, mountApp, resetAll, settle } from './react/util'
+
+const themes = {
+    light: { bg: '#ffffff', fg: '#000000', gap: 8 },
+    dark: { bg: '#000000', fg: '#ffffff', gap: 8 },
+}
+
+type Theme = (typeof themes)['light']
+
+const create = (source: (theme: Theme) => object) => StyleSheet.create(source as never) as any
+
+beforeEach(() => {
+    resetAll()
+    StyleSheet.configure({ themes, settings: { initialTheme: 'light' } } as never)
+})
+
+describe('a view', () => {
+    it('writes nothing for a theme change its style does not depend on', async () => {
+        const styles = create((theme: Theme) => ({ box: { padding: theme.gap } }))
+        let renders = 0
+        const App = () => {
+            renders++
+
+            return h(View, { style: styles.box }, h(View, { style: styles.box }))
+        }
+        const controller = await mountApp(h(App))
+        const calls = nativeStats.calls
+        const solves = layoutStats.solves
+
+        UnistylesRuntime.setTheme('dark' as never)
+        await settle()
+
+        expect(findAll(controller.view, 'View')[1]?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 8, 'NLPoint'])
+        expect(nativeStats.calls).toBe(calls)
+        expect(layoutStats.solves).toBe(solves)
+        expect(renders).toBe(1)
+    })
+
+    it('writes nothing when a parent renders it again with an equal inline style', async () => {
+        let again: () => void = () => {}
+        const App = () => {
+            const [count, setCount] = useState(0)
+
+            again = () => setCount(count + 1)
+
+            return h(View, { style: { padding: 4, opacity: 0.5 } })
+        }
+
+        await mountApp(h(App))
+
+        const calls = nativeStats.calls
+
+        again()
+        await settle()
+
+        expect(nativeStats.calls).toBe(calls)
+    })
+
+    it('gives the native view to a ref, and keeps updating it', async () => {
+        const styles = create((theme: Theme) => ({ box: { background: theme.bg } }))
+        const objectRef = createRef<FakeView>()
+        const seen: Array<FakeView | null> = []
+        let hide: () => void = () => {}
+        const App = () => {
+            const [shown, setShown] = useState(true)
+
+            hide = () => setShown(false)
+
+            return shown
+                ? h(
+                      View,
+                      { style: styles.box },
+                      h(View, { style: styles.box, ref: objectRef as never }),
+                      h(View, { style: styles.box, ref: ((view: FakeView | null) => seen.push(view)) as never }),
+                  )
+                : null
+        }
+        const controller = await mountApp(h(App))
+        const [, withObject, withCallback] = findAll(controller.view, 'View')
+
+        expect(objectRef.current).toBe(withObject as never)
+        expect(seen).toEqual([withCallback as never])
+
+        UnistylesRuntime.setTheme('dark' as never)
+
+        expect(withObject?.state.background).toBe(processColor('#000000'))
+        expect(withCallback?.state.background).toBe(processColor('#000000'))
+
+        hide()
+        await settle()
+
+        expect(objectRef.current).toBeNull()
+        expect(seen).toEqual([withCallback as never, null])
+
+        // and the views it no longer has are not written to
+        const calls = nativeStats.calls
+
+        UnistylesRuntime.setTheme('light' as never)
+
+        expect(nativeStats.calls).toBe(calls)
+    })
+})
+
+describe('a text', () => {
+    it('takes its children as content and typography props over the style', async () => {
+        const styles = create((theme: Theme) => ({ label: { color: theme.fg, fontSize: 12 } }))
+        const controller = await mountApp(h(Text, { style: styles.label, fontSize: 30 } as never, 'hello', ' ', 2))
+        const [label] = findAll(controller.view, 'Text')
+
+        expect(label?.state).toMatchObject({ text: 'hello 2', fontSize: 30, color: processColor('#000000') })
+
+        UnistylesRuntime.setTheme('dark' as never)
+
+        expect(label?.state).toMatchObject({ fontSize: 30, color: processColor('#ffffff') })
+    })
+})
+
+describe('laying the views out again', () => {
+    const padded = () => create((theme: Theme) => ({ box: { padding: theme.gap } }))
+
+    it('asks the root, and renders nothing', async () => {
+        const styles = padded()
+        let renders = 0
+        const App = () => {
+            renders++
+
+            return h(View, { style: styles.box })
+        }
+        const warn = spyOn(console, 'warn').mockImplementation(() => {})
+
+        try {
+            const controller = await mountApp(h(App))
+            const solves = layoutStats.solves
+
+            UnistylesRuntime.updateTheme('light' as never, (theme: Theme) => ({ ...theme, gap: 20 }) as never)
+            await settle()
+
+            expect(findAll(controller.view, 'View')[0]?.layoutValues['NLSetPadding:NLTop']).toEqual([
+                'NLTop',
+                20,
+                'NLPoint',
+            ])
+            expect(layoutStats.solves - solves).toBe(1)
+            expect(renders).toBe(1)
+            expect(warn).not.toHaveBeenCalled()
+        } finally {
+            warn.mockRestore()
+        }
+    })
+
+    it('warns when the root was not made by Unistyles', async () => {
+        const styles = padded()
+        const controller = new FakeController()
+        const warn = spyOn(console, 'warn').mockImplementation(() => {})
+
+        try {
+            // NitroUI's own renderRoot, as an app that kept its registerApp gets it
+            renderRoot(h(View, { style: styles.box }), controller as never)
+            await settle()
+
+            UnistylesRuntime.updateTheme('light' as never, (theme: Theme) => ({ ...theme, gap: 20 }) as never)
+            await settle()
+
+            expect(findAll(controller.view, 'View')[0]?.layoutValues['NLSetPadding:NLTop']).toEqual([
+                'NLTop',
+                20,
+                'NLPoint',
+            ])
+            expect(warn.mock.calls.join()).toContain('registerApp from unistyles')
+        } finally {
+            warn.mockRestore()
+        }
+    })
+})

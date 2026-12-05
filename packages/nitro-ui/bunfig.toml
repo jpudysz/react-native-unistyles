@@ -1,0 +1,3 @@
+[test]
+# Replaces nitro-ui-renderer with NitroUI's real JS over fake native views, so hooks and components run in `bun test`.
+preload = ["./src/__tests__/react/preload.ts"]

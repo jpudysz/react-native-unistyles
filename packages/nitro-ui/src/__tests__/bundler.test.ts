@@ -1,0 +1,279 @@
+// The bundler plugin: what it makes of a module, and that the app it makes renders the same.
+import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createElement as h } from 'react'
+import { parseAst } from 'rolldown/parseAst'
+
+import unistylesBundlerPlugin from '../bundler'
+import { type Node, transformModule } from '../bundler/transform'
+import { StyleSheet, UnistylesRuntime } from '../index'
+import { type FakeView, nativeStats } from './react/fake-renderer'
+import { findAll, mountApp, resetAll, settle } from './react/util'
+
+const OPTIONS = { rootModule: '/unistyles/root.ts', compiledModule: '/unistyles/compiled.ts', inline: true }
+
+const compile = (code: string, options = OPTIONS) =>
+    transformModule(code, parseAst(code, { lang: 'tsx' }) as unknown as Node, options)?.toString()
+
+// the output must parse, and is returned without the import the plugin adds
+const body = (code: string) => {
+    const output = compile(code)
+
+    if (output === undefined) {
+        return undefined
+    }
+
+    expect(() => parseAst(output, { lang: 'tsx' })).not.toThrow()
+
+    return output.replace(/^import \{ useUnistylesCompiledScope[^\n]*\n/m, '')
+}
+
+// whitespace the plugin leaves where it removed props doesn't matter
+const squash = (code: string | undefined) => code?.replace(/\s+/g, ' ')
+
+const IMPORTS = `import { View, Text, Image } from 'unistyles'\n`
+
+describe('registerApp and renderRoot', () => {
+    it('come from Unistyles, and the rest of the import from NitroUI', () => {
+        const output = compile(
+            `import { registerApp, Application, type ViewController, renderRoot as render } from 'nitro-ui-renderer'\nregisterApp(App)`,
+        )
+
+        expect(output).toBe(
+            `import { registerApp as registerApp, renderRoot as render } from "/unistyles/root.ts"; import { Application, type ViewController } from 'nitro-ui-renderer';\nregisterApp(App)`,
+        )
+    })
+
+    it('leave a module that does not import them as it is', () => {
+        expect(compile(`import { View } from 'nitro-ui-renderer'\nexport const A = () => <View />`)).toBeUndefined()
+    })
+})
+
+describe('the elements a component returns', () => {
+    it('become NitroUI views, with one hook for the component', () => {
+        const output = body(
+            `${IMPORTS}export function Card({ title, onRef }) {\n    'use no memo'\n    return (\n        <View style={styles.card} layout={{ flex: 1 }}>\n            <Image style={styles.image} image={source} ref={onRef} />\n        </View>\n    )\n}`,
+        )
+
+        expect(squash(output)).toBe(
+            squash(
+                `${IMPORTS}export function Card({ title, onRef }) {\n    'use no memo'; const __unistylesScope = useUnistylesScope$();\n    return (\n        <__UnistylesView   uni={__unistylesFrame("View", (styles.card), ({ flex: 1 }), undefined, __unistylesScope)} ref={__unistylesHostRef}>\n            <__UnistylesImage  image={source}  uni={__unistylesFrame("Image", (styles.image), undefined, undefined, __unistylesScope)} ref={__unistylesRefFor((onRef))} />\n        </__UnistylesView>\n    )\n}`,
+            ),
+        )
+    })
+
+    it('gives a text its children as text, the way JSX reads them', () => {
+        const output = body(
+            `${IMPORTS}const Label = ({ count }) => (\n    <Text style={styles.label} fontSize={20} numberOfLines={1}>\n        Tom &amp; Jerry:\n        {count} {/* a comment */}\n    </Text>\n)`,
+        )
+
+        // the typography prop moved to the frame
+        expect(output).not.toContain('fontSize={20}')
+        expect(output).toContain(
+            `uni={__unistylesFrame("Text", (styles.label), undefined, __unistylesTypography({ fontSize: (20) }), __unistylesScope)}`,
+        )
+        expect(output).toContain(`text={["Tom & Jerry:", (count), " "]}`)
+        expect(output).toContain('numberOfLines={1}')
+        expect(output).not.toContain('</Text>')
+        expect(output).toContain('=> { const __unistylesScope = useUnistylesScope$(); return (')
+    })
+
+    it('next to its own import of what the plugin adds', () => {
+        const output = compile(
+            `import { useUnistylesCompiledScope, frameFor } from 'unistyles/compiled'\n${IMPORTS}const A = () => <View />`,
+        )
+
+        expect(() => parseAst(output as string, { lang: 'tsx' })).not.toThrow()
+    })
+
+    it('in a memo or forwardRef component too', () => {
+        const output = body(`${IMPORTS}const Row = memo(forwardRef((props, ref) => <View ref={ref} />))`)
+
+        expect(output).toContain('<__UnistylesView')
+        expect(output).toContain('__unistylesRefFor((ref))')
+    })
+
+    it('under fragments and conditions, and in every return', () => {
+        const output = body(
+            `${IMPORTS}function List({ items, empty }) {\n    if (empty) return <Text>none</Text>\n    return <>{items.length > 0 ? <View /> : null}{empty && <Image />}</>\n}`,
+        )
+
+        expect(output?.match(/__Unistyles(View|Text|Image)/g)).toEqual([
+            '__UnistylesText',
+            '__UnistylesView',
+            '__UnistylesImage',
+        ])
+        expect(output?.match(/useUnistylesScope\$\(\)/g)?.length).toBe(1)
+    })
+})
+
+describe('the elements a list callback returns', () => {
+    it('become NitroUI views, with the scope of the component', () => {
+        const output = body(
+            `${IMPORTS}const A = ({ items, rows }) => (\n    <View>\n        {items.map((item) => <View key={item.id} style={styles.item} />)}\n        {rows?.flatMap((row) => {\n            if (row.hidden) return []\n            return [<Text key={row.id}>{row.title}</Text>]\n        })}\n        {Array.from({ length: 3 }, (_, index) => <Image key={index} />)}\n    </View>\n)`,
+        )
+
+        expect(output?.match(/__Unistyles(View|Text|Image)\b/g)).toEqual([
+            '__UnistylesView',
+            '__UnistylesView',
+            '__UnistylesText',
+            '__UnistylesImage',
+            '__UnistylesView',
+        ])
+        expect(output?.match(/useUnistylesScope\$\(\)/g)?.length).toBe(1)
+        expect(output).toContain('<__UnistylesView key={item.id}')
+    })
+
+    it('but not one given by name, of another method, or under another component', () => {
+        expect(body(`${IMPORTS}const A = ({ items }) => <View>{items.map(renderItem)}</View>`)).toContain(
+            '{items.map(renderItem)}',
+        )
+        expect(body(`${IMPORTS}const A = ({ items }) => <>{items.forEach((item) => <View />)}</>`)).toBeUndefined()
+        expect(body(`${IMPORTS}const A = ({ items }) => <>{items.map((item) => () => <View />)}</>`)).toBeUndefined()
+        expect(
+            body(
+                `${IMPORTS}const A = ({ items }) => <ScopedTheme name="dark">{items.map(() => <View />)}</ScopedTheme>`,
+            ),
+        ).toBeUndefined()
+        expect(body(`${IMPORTS}const A = ({ items }) => <>{items.map(async () => <View />)}</>`)).toBeUndefined()
+    })
+})
+
+describe('the elements it leaves to the components', () => {
+    it('inside another component, which could change their scope', () => {
+        expect(body(`${IMPORTS}const A = () => <ScopedTheme name="dark"><View /></ScopedTheme>`)).toBeUndefined()
+        expect(body(`${IMPORTS}const A = () => <Screen><View /></Screen>`)).toBeUndefined()
+    })
+
+    it('outside what the component returns', () => {
+        expect(
+            body(
+                `${IMPORTS}const A = ({ items }) => {\n    const header = <View />\n    return <List header={<View />} render={() => <View />}>{items.map((item) => <View key={item} />)}</List>\n}`,
+            ),
+        ).toBeUndefined()
+    })
+
+    it('with spread props, or a text with elements in it', () => {
+        expect(body(`${IMPORTS}const A = (props) => <View {...props} />`)).toBeUndefined()
+        expect(body(`${IMPORTS}const A = () => <Text>a <Text>b</Text></Text>`)).toBeUndefined()
+        expect(body(`${IMPORTS}const A = () => <Text>&copy;</Text>`)).toBeUndefined()
+    })
+
+    it('but still changes the children of one it leaves', () => {
+        const output = body(`${IMPORTS}const A = (props) => <View {...props}><View /></View>`)
+
+        expect(output).toContain('<View {...props}><__UnistylesView')
+    })
+
+    it('outside components, or when the name is not the import', () => {
+        expect(body(`${IMPORTS}const render = () => <View />`)).toBeUndefined()
+        expect(body(`${IMPORTS}const A = ({ View }) => <View />`)).toBeUndefined()
+        expect(body(`import { View } from 'nitro-ui-renderer'\nconst A = () => <View />`)).toBeUndefined()
+    })
+
+    it('when inlining is turned off', () => {
+        expect(compile(`${IMPORTS}const A = () => <View />`, { ...OPTIONS, inline: false })).toBeUndefined()
+    })
+})
+
+describe('the plugin', () => {
+    it('skips Unistyles itself and NitroUI', () => {
+        const plugin = unistylesBundlerPlugin(undefined)
+        const parse = (code: string, { lang }: { lang: string }) => parseAst(code, { lang: lang as 'tsx' })
+        const code = `${IMPORTS}export const A = () => <View />`
+        const run = (id: string) => plugin.transform.handler.call({ parse }, code, id, { moduleType: 'tsx' })
+
+        expect(run(join(import.meta.dir, '..', 'components', 'host.ts'))).toBeNull()
+        expect(run('/app/node_modules/nitro-ui-renderer/src/index.ts')).toBeNull()
+        expect(run('/app/src/App.tsx')?.code).toContain('<__UnistylesView')
+        expect(run('/app/src/App.tsx')?.map.mappings.length).toBeGreaterThan(0)
+    })
+})
+
+// The same screen, compiled and not, rendered in NitroUI's real host code.
+describe('a compiled app', () => {
+    const directory = join(import.meta.dir, '.compiled')
+    const source = `import { createElement } from 'react'
+import { Image, StyleSheet, Text, UnistylesRuntime, View } from 'unistyles'
+
+const styles = StyleSheet.create((theme) => ({
+    card: { padding: theme.gap, background: theme.bg },
+    label: { color: theme.fg, fontSize: 12 },
+    image: { width: 20, height: 20, tintColor: theme.fg },
+}))
+
+export const counts = { renders: 0 }
+
+export function Screen({ count }) {
+    counts.renders++
+
+    return (
+        <View style={styles.card}>
+            <Text style={styles.label} fontSize={14}>
+                Count: {count}
+            </Text>
+            <Image style={styles.image} image={undefined} />
+            {[1, 2].map((item) => (
+                <View key={item} style={styles.card} />
+            ))}
+        </View>
+    )
+}
+`
+    const load = async (name: string, code: string) => {
+        mkdirSync(directory, { recursive: true })
+        writeFileSync(join(directory, `${name}.tsx`), code)
+
+        return import(join(directory, `${name}.tsx`))
+    }
+    const render = async (module: { Screen: (props: object) => unknown; counts: { renders: number } }) => {
+        resetAll()
+        StyleSheet.configure({
+            themes: {
+                light: { bg: '#ffffff', fg: '#000000', gap: 8 },
+                dark: { bg: '#000000', fg: '#ffffff', gap: 12 },
+            },
+            settings: { initialTheme: 'light' },
+        } as never)
+
+        const controller = await mountApp(h(module.Screen as never, { count: 3 }))
+        const snapshot = () =>
+            findAll(controller.view).map((view: FakeView) => ({
+                type: view.type,
+                state: { ...view.state },
+                layout: view.layoutValues,
+            }))
+        const before = snapshot()
+        const calls = nativeStats.calls
+
+        UnistylesRuntime.setTheme('dark' as never)
+        await settle()
+
+        return { before, after: snapshot(), themeCalls: nativeStats.calls - calls, renders: module.counts.renders }
+    }
+
+    beforeEach(() => resetAll())
+
+    afterAll(() => rmSync(directory, { recursive: true, force: true }))
+
+    it('renders and updates the same views as the components', async () => {
+        const compiled = transformModule(source, parseAst(source, { lang: 'tsx' }) as unknown as Node, {
+            ...OPTIONS,
+            compiledModule: join(import.meta.dir, '..', 'compiled.ts'),
+        })?.toString()
+
+        expect(compiled).toContain('__UnistylesText')
+        // the card and the two in the list
+        expect(compiled?.match(/<__UnistylesView/g)?.length).toBe(2)
+
+        const plain = await render(await load('plain', source))
+        const fast = await render(await load('compiled', compiled as string))
+
+        expect(fast.before).toEqual(plain.before)
+        expect(fast.after).toEqual(plain.after)
+        expect(fast.themeCalls).toBe(plain.themeCalls)
+        expect(fast.renders).toBe(1)
+        expect(plain.before.find((view) => view.type === 'Text')?.state.text).toBe('Count: 3')
+    })
+})

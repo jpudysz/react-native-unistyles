@@ -81,7 +81,10 @@ export default defineConfig({
                     label: 'Tutorial', slug: 'v3/tutorial/intro'
                 },
                 {
-                    label: 'LLMS', slug: 'v3/llms/info', badge: 'Hot!',
+                    label: 'Unistyles for NitroUI', slug: 'v3/other/nitro-ui', badge: 'Hot!',
+                },
+                {
+                    label: 'LLMS', slug: 'v3/llms/info',
                 },
 				{
 					label: 'Start here',
