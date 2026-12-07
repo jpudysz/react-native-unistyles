@@ -1,4 +1,4 @@
-[<img alt="Unistyles" src="../../assets/unistyles-banner.jpg">](https://unistyl.es/v3/other/nitro-ui)
+[<img alt="Unistyles" src="https://raw.githubusercontent.com/jpudysz/react-native-unistyles/main/assets/unistyles-banner.jpg">](https://unistyl.es/v3/other/nitro-ui)
 
 [![npm version](https://img.shields.io/npm/v/unistyles?style=for-the-badge)](https://www.npmjs.com/package/unistyles)
 [![npm downloads](https://img.shields.io/npm/dm/unistyles?style=for-the-badge)](https://www.npmjs.com/package/unistyles)
