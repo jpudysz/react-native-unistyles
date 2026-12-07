@@ -1,6 +1,7 @@
 // Hooks and components running in real React, over NitroUI's real host code and fake native views.
 // See react/preload.ts for how that is set up.
 import { beforeEach, describe, expect, it } from 'bun:test'
+import { View as NitroView } from 'nitro-ui-renderer'
 import {
     Activity,
     createElement as h,
@@ -504,6 +505,33 @@ describe('the ref of a wrapped component', () => {
         expect(calls.map((call) => call.viewsDone)).toEqual([true, true])
         expect(calls[0]?.view).toBeNull()
         expect(calls[1]?.view).not.toBeNull()
+    })
+
+    it('gives a new view only to the new ref, when one commit changes both', async () => {
+        const Inner = (props: { swapped: boolean; ref?: unknown }) =>
+            h(NitroView, { key: props.swapped ? 'b' : 'a', ref: props.ref } as never)
+        const Wrapped = createUnistylesComponent(Inner as never) as any
+        const calls: Array<[string, unknown]> = []
+        const firstRef = (view: unknown) => void calls.push(['first', view])
+        const secondRef = (view: unknown) => void calls.push(['second', view])
+        let swap: () => void = () => {}
+        const App = () => {
+            const [swapped, set] = useState(false)
+
+            swap = () => set(true)
+
+            return h(Wrapped, { swapped, ref: swapped ? secondRef : firstRef })
+        }
+
+        await mountApp(h(App))
+        calls.length = 0
+        swap()
+        await settle()
+
+        expect(calls.map(([name, view]) => [name, view === null])).toEqual([
+            ['first', true],
+            ['second', false],
+        ])
     })
 })
 

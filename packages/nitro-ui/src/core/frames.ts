@@ -208,12 +208,26 @@ class HostInstance extends Tracked {
     }
 }
 
-const retainLater = (instance: HostInstance) =>
-    queueMicrotask(() => {
+// Views that moved to another screen in this commit. One task retains the screens of all of them.
+let moved: Array<HostInstance> = []
+
+const retainMoved = () => {
+    const instances = moved
+
+    moved = []
+
+    for (const instance of instances) {
         if (instance.mounted) {
             instance.retain(instance.scope.controller)
         }
-    })
+    }
+}
+
+const retainLater = (instance: HostInstance) => {
+    if (moved.push(instance) === 1) {
+        queueMicrotask(retainMoved)
+    }
+}
 
 const hostInstances = new WeakMap<object, HostInstance>()
 

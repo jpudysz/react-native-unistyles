@@ -148,6 +148,8 @@ export class Instance extends Tracked {
     // Mounted by its own layout effect too: its ref may not be a view that lives as long as it does.
     private byEffect = false
     private userRef: UserRef = undefined
+    // the user's ref syncUserRef last gave the handle to
+    private appliedUserRef: UserRef = undefined
     private releaseUserRef: (() => void) | undefined = undefined
     private detachRef: (() => void) | undefined = undefined
     private version = 0
@@ -183,12 +185,15 @@ export class Instance extends Tracked {
     // code or schedule a render. The rest waits for afterCommit.
     commitFrame(frame: Frame) {
         commit(this, frame.input, frame.scope, frame.resolved, frame.epoch)
+        // only remembered: React attaches the refs of this commit next, and they get the view
+        this.userRef = frame.userRef
     }
 
     // Called after React attached the refs of the commit (a layout effect).
     afterCommit(frame: Pick<Frame, 'scope' | 'userRef'>) {
-        if (frame.userRef !== this.userRef) {
-            this.userRef = frame.userRef
+        this.userRef = frame.userRef
+
+        if (this.appliedUserRef !== this.userRef) {
             this.syncUserRef()
         }
 
@@ -297,6 +302,7 @@ export class Instance extends Tracked {
         const release = this.releaseUserRef
         const ref = this.userRef
 
+        this.appliedUserRef = ref
         this.releaseUserRef = undefined
         release?.()
 
