@@ -76,14 +76,30 @@ export const forEachSheet = (callback: (sheet: Sheet) => void) => {
 
 export const resetSheets = () => sheets.clear()
 
+const isSorted = (names: Array<string>) => {
+    for (let index = 1; index < names.length; index++) {
+        if ((names[index - 1] as string) > (names[index] as string)) {
+            return false
+        }
+    }
+
+    return true
+}
+
 const variantsKeyOf = (variants: Variants | undefined) => {
     if (variants === undefined) {
         return ''
     }
 
     let key = ''
+    const names = Object.keys(variants)
 
-    for (const name of Object.keys(variants).sort()) {
+    // usually written in the same order every render, and often already sorted
+    if (!isSorted(names)) {
+        names.sort()
+    }
+
+    for (const name of names) {
         const value = variants[name]
 
         if (value !== undefined) {

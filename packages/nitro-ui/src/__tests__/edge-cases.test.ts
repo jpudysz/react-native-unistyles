@@ -132,6 +132,17 @@ describe('a StyleSheet that is not written as expected', () => {
         expect(Object.getOwnPropertyDescriptor(styles, 'box')?.value).toBe(styles.box)
         expect(styles.useVariants({ size: undefined })).toBe(styles as never)
     })
+
+    it('gives the same styles for the same variants in any order', () => {
+        const styles = create({
+            box: { variants: { size: { big: { padding: 8 } }, tone: { dark: { background: 'black' } } } },
+        })
+
+        expect(styles.useVariants({ tone: 'dark', size: 'big' })).toBe(
+            styles.useVariants({ size: 'big', tone: 'dark' }),
+        )
+        expect(styles.useVariants({ size: 'big' })).not.toBe(styles.useVariants({ size: 'big', tone: 'dark' }))
+    })
 })
 
 describe('styles that depend on different things in one StyleSheet', () => {
