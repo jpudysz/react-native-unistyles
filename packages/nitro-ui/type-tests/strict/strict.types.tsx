@@ -213,10 +213,11 @@ StyleSheet.create({ box: { background: { type: 'linear-gradient', colors: ['red'
 StyleSheet.create({ box: { boxShadow: [{ offsetX: 0, offsetY: 1, color: 'black', blurRadios: 3 }] } })
 // @ts-expect-error a corner that does not exist
 StyleSheet.create((theme) => ({ box: { padding: theme.gap(1), maskedCorners: ['topLeft', 'middle'] } }))
-StyleSheet.create({
-    // @ts-expect-error an option the variant does not have, in a compound variant
-    box: { variants: { tone: { accent: {} } }, compoundVariants: [{ tone: 'acent', styles: { opacity: 1 } }] },
-})
+// Mistakes inside a compound variant are reported on the property by TypeScript 5 and 6, and on the whole
+// StyleSheet by TypeScript 7, so these are written on one line.
+
+// @ts-expect-error an option the variant does not have, in a compound variant
+StyleSheet.create({ box: { variants: { tone: { accent: {} } }, compoundVariants: [{ tone: 'acent', styles: {} }] } })
 // @ts-expect-error an option the variant does not have, in a compound variant of a StyleSheet function
 StyleSheet.create((theme) => ({
     box: {
@@ -225,10 +226,8 @@ StyleSheet.create((theme) => ({
         compoundVariants: [{ tone: 'acent', styles: { opacity: 1 } }],
     },
 }))
-StyleSheet.create({
-    // @ts-expect-error a value of a compound variant that is no option at all
-    box: { variants: { isBig: { true: {} } }, compoundVariants: [{ isBig: 123, styles: { opacity: 1 } }] },
-})
+// @ts-expect-error a value of a compound variant that is no option at all
+StyleSheet.create({ box: { variants: { isBig: { true: {} } }, compoundVariants: [{ isBig: 123, styles: {} }] } })
 
 // @ts-expect-error React Native name
 StyleSheet.create({ box: { backgroundColor: 'red' } })
@@ -244,13 +243,8 @@ StyleSheet.create((theme) => ({ box: { padding: theme.gap(1), backgroundColor: '
 StyleSheet.create({ box: (width: number) => ({ width, borderRadius: 2 }) })
 // @ts-expect-error React Native name in a variant
 StyleSheet.create({ box: { variants: { tone: { accent: { opacity: 1, borderRadius: 2 } } } } })
-StyleSheet.create({
-    box: {
-        variants: { tone: { accent: {} } },
-        // @ts-expect-error React Native name in a compound variant
-        compoundVariants: [{ tone: 'accent', styles: { opacity: 1, borderRadius: 2 } }],
-    },
-})
+// @ts-expect-error React Native name in a compound variant
+StyleSheet.create({ box: { variants: { t: { a: {} } }, compoundVariants: [{ t: 'a', styles: { borderRadius: 2 } }] } })
 // @ts-expect-error a style made only of unsupported properties, next to a valid one, in a StyleSheet function
 StyleSheet.create((theme) => ({ box: { padding: theme.gap(1) }, raised: { zIndex: 2, shadowColor: 'black' } }))
 // @ts-expect-error a single unsupported property in a StyleSheet function
@@ -261,14 +255,10 @@ StyleSheet.create(() => ({ box: { variants: { size: { small: { zIndex: 16 } } } 
 StyleSheet.create(() => ({
     box: { variants: { size: { small: {} } }, compoundVariants: [{ size: 'small', styles: { zIndex: 1 } }] },
 }))
-StyleSheet.create({
-    // @ts-expect-error `style` instead of `styles` in a compound variant
-    box: { variants: { tone: { accent: {} } }, compoundVariants: [{ tone: 'accent', style: { opacity: 1 } }] },
-})
-StyleSheet.create({
-    // @ts-expect-error a compound variant on a variant the style does not have
-    box: { variants: { tone: { accent: {} } }, compoundVariants: [{ tonee: 'accent', styles: { opacity: 1 } }] },
-})
+// @ts-expect-error `style` instead of `styles` in a compound variant
+StyleSheet.create({ box: { variants: { tone: { accent: {} } }, compoundVariants: [{ tone: 'accent', style: {} }] } })
+// @ts-expect-error a compound variant on a variant the style does not have
+StyleSheet.create({ box: { variants: { tone: { accent: {} } }, compoundVariants: [{ tonee: 'accent', styles: {} }] } })
 // @ts-expect-error breakpoint that is not registered, on a property that also takes an object
 StyleSheet.create({ box: { background: { xs: 'red', xl: 'blue' } } })
 // @ts-expect-error breakpoint that is not registered, on a property that takes an array

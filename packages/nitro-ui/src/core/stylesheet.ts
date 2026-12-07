@@ -15,14 +15,16 @@ export const StyleSheet = {
      * Nothing runs here: styles are computed when a component first uses them.
      */
     create<const Definition extends StyleSheetDefinition>(
-        // A valid StyleSheet is taken as it is, which keeps the literal types inside dynamic functions
-        // (`flexDirection: 'row'` stays 'row'). An invalid one is compared with what it should be,
-        // which is what puts the error on the property that is wrong.
-        stylesheet: Definition extends ValidatedStyleSheet<Definition>
-            ? Definition | ((theme: AppTheme, rt: UnistylesMiniRuntime) => Definition)
-            :
-                  | ValidatedStyleSheet<Definition>
-                  | ((theme: AppTheme, rt: UnistylesMiniRuntime) => ValidatedStyleSheet<Definition>),
+        // The first half is where the types are inferred from, which every TypeScript version does: a valid
+        // StyleSheet is taken as it is, which keeps the literal types inside dynamic functions
+        // (`flexDirection: 'row'` stays 'row'). The second half adds nothing to a valid one, and makes an
+        // invalid one meet what it should be, which puts the error on the property that is wrong.
+        stylesheet: (Definition | ((theme: AppTheme, rt: UnistylesMiniRuntime) => Definition)) &
+            (Definition extends ValidatedStyleSheet<Definition>
+                ? unknown
+                :
+                      | ValidatedStyleSheet<Definition>
+                      | ((theme: AppTheme, rt: UnistylesMiniRuntime) => ValidatedStyleSheet<Definition>)),
     ): UnistylesStyleSheet<Definition> {
         return new Sheet(stylesheet as SheetSource).styles as UnistylesStyleSheet<Definition>
     },
