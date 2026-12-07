@@ -118,9 +118,6 @@
     "packages/nitro-ui": {
       "name": "unistyles",
       "version": "0.1.0",
-      "dependencies": {
-        "magic-string": "0.30.21",
-      },
       "devDependencies": {
         "@types/bun": "1.4.2",
         "@types/react": "19.3.0",

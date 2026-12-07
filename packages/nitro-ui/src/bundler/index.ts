@@ -1,3 +1,5 @@
+import type { RolldownMagicString } from 'rolldown'
+
 import { realpathSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,10 +25,12 @@ export type UnistylesBundlerOptions = {
     inline?: boolean
 }
 
-// The parts of NitroUI's bundler (a Rolldown plugin) this uses, without depending on Rolldown.
+// The parts of NitroUI's bundler (a Rolldown plugin) this uses. Rolldown is only a type here: the plugin edits the
+// RolldownMagicString Rolldown passes in `meta`, so it never loads a copy of Rolldown of its own. Rolldown takes a
+// returned RolldownMagicString only if it is an instance of its own class, and then builds the source map itself.
 type TransformContext = { parse(code: string, options: { lang: string }): unknown }
 
-type TransformMeta = { moduleType?: string }
+type TransformMeta = { moduleType?: string; magicString?: RolldownMagicString }
 
 const LANGS = new Set(['js', 'jsx', 'ts', 'tsx'])
 
@@ -54,6 +58,14 @@ export default function unistylesBundlerPlugin(_context: unknown, options?: Unis
                     return null
                 }
 
+                const magicString = meta?.magicString
+
+                if (magicString === undefined) {
+                    throw new Error(
+                        'unistyles/bundler needs the RolldownMagicString Rolldown passes to transform hooks. Run it in NitroUI 0.4 or newer.',
+                    )
+                }
+
                 let program: Node
 
                 try {
@@ -63,20 +75,13 @@ export default function unistylesBundlerPlugin(_context: unknown, options?: Unis
                     return null
                 }
 
-                const output = transformModule(code, program, {
+                const output = transformModule(code, magicString, program, {
                     rootModule: ROOT_MODULE,
                     compiledModule: COMPILED_MODULE,
                     inline,
                 })
 
-                if (output === undefined) {
-                    return null
-                }
-
-                return {
-                    code: output.toString(),
-                    map: output.generateMap({ hires: true, source: id, includeContent: true }),
-                }
+                return output === undefined ? null : { code: output }
             },
         },
     }
