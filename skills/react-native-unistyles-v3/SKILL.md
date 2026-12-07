@@ -16,6 +16,8 @@ allowed-tools: Read, Grep, Glob, Edit, Write, Bash(npx *)
 
 You are assisting with React Native Unistyles v3 styling. v3 is a zero-re-render styling library with a C++ core (Nitro Modules) and a bundler integration: the zero-config Metro integration (`withUnistylesConfig`) or `UnistylesPlugin` for Re.Pack/Rspack/Rsbuild. Both swap `react-native` components and track StyleSheet dependencies at runtime, no Babel transform. The Babel plugin (`react-native-unistyles/plugin`) is **deprecated since 3.9.0** and removed in 4.0. It replaces React Native's `StyleSheet` with a reactive, theme-aware, responsive system.
 
+This skill is for React Native only. To move an app from `react-native-unistyles` to NitroUI (the `unistyles` package, alpha), use the `unistyles-react-native-to-nitro-ui-migration` skill instead.
+
 ## Prerequisites
 
 - React Native 0.85+ with **New Architecture mandatory** (the only architecture since RN 0.82)

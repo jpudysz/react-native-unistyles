@@ -1,0 +1,184 @@
+---
+title: Unistyles for NitroUI
+description: Style NitroUI apps with Unistyles. Install, set up and use themes, breakpoints and variants in NitroUI. Alpha.
+---
+
+import { Aside } from '@astrojs/starlight/components'
+import Seo from '../../../../components/Seo.astro'
+
+<Seo
+    seo={{
+        title: 'Unistyles for NitroUI',
+        description: 'Style NitroUI apps with Unistyles. Install, set up and use themes, breakpoints and variants in NitroUI. Alpha.'
+    }}
+>
+
+<Aside type="caution" title="Alpha">
+Unistyles for NitroUI is in alpha, and so is NitroUI itself. It works with NitroUI 0.4.x.
+</Aside>
+
+[NitroUI](https://nitro-ui.com) is Margelo's React framework for native apps. Unistyles for NitroUI brings `StyleSheet.create` with themes, breakpoints, media queries and variants to it. When the theme, the screen size or the safe area changes, Unistyles updates the native views directly, without rendering your components again.
+
+It is published as the `unistyles` package. It's written in TypeScript only, so there is no native code to link.
+
+### Installation
+
+```shell
+bun add unistyles
+```
+
+Register your app with `registerApp` from `unistyles` instead of `nitro-ui-renderer`:
+
+```ts title="src/index.tsx"
+import './unistyles'
+import { registerApp } from 'unistyles'
+import { App } from './App'
+
+registerApp(App)
+```
+
+Then add the bundler plugin to `app.json`:
+
+```json title="app.json"
+{
+    "bundler": {
+        "plugins": ["unistyles/bundler"]
+    }
+}
+```
+
+The plugin does two things:
+
+- It replaces `registerApp` and `renderRoot` imported from `nitro-ui-renderer` with the ones from `unistyles`, so you don't have to change that import yourself.
+- It compiles `View`, `Text` and `Image` from `unistyles` into plain NitroUI views, so they render as fast as NitroUI's own.
+
+The plugin is optional. Without it everything works the same, only rendering is a little slower. To keep the import changes and skip the compilation, use `["unistyles/bundler", { "inline": false }]`.
+
+### Configuration
+
+Call `StyleSheet.configure` once, before the first render, and register your themes and breakpoints in TypeScript:
+
+```ts title="src/unistyles.ts"
+import { StyleSheet } from 'unistyles'
+
+const lightTheme = {
+    colors: { background: '#ffffff', text: '#1c1c1e' },
+    gap: (value: number) => value * 8
+}
+
+const darkTheme = {
+    colors: { background: '#111113', text: '#f4f4f5' },
+    gap: (value: number) => value * 8
+}
+
+const breakpoints = { xs: 0, md: 600 } as const
+
+type AppThemes = { light: typeof lightTheme, dark: typeof darkTheme }
+type AppBreakpoints = typeof breakpoints
+
+declare module 'unistyles' {
+    export interface UnistylesThemes extends AppThemes {}
+    export interface UnistylesBreakpoints extends AppBreakpoints {}
+}
+
+StyleSheet.configure({
+    themes: { light: lightTheme, dark: darkTheme },
+    breakpoints,
+    settings: { adaptiveThemes: true }
+})
+```
+
+Import this file once, before anything renders: the first line of `src/index.tsx` above.
+
+### Usage
+
+Import components from `unistyles` instead of `nitro-ui-renderer`, and pass your styles to `style`. NitroUI's own components don't accept Unistyles styles, and the bundler plugin doesn't change these imports:
+
+```tsx title="Card.tsx"
+import { StyleSheet, Text, View } from 'unistyles'
+
+export const Card = () => (
+    <View style={styles.card}>
+        <Text style={styles.title}>Field notes</Text>
+    </View>
+)
+
+const styles = StyleSheet.create((theme, rt) => ({
+    card: {
+        padding: theme.gap(2),
+        paddingTop: rt.insets.top + theme.gap(2),
+        background: theme.colors.background,
+        cornerRadius: 16,
+        flexDirection: { xs: 'column', md: 'row' }
+    },
+    title: {
+        fontSize: 28,
+        fontWeight: 'bold',
+        color: theme.colors.text
+    }
+}))
+```
+
+NitroUI splits styling into a `layout` prop, a `style` prop and typography props on `Text`. You write a single style object, and Unistyles passes each property to the right place.
+
+The available components are `View`, `Text`, `Image`, `ScrollView`, `ScrollViewContent`, `TextInput`, `MaskedView` and `List`. Wrap your own native views with `createUnistylesComponent`, and components from other libraries with `withUnistyles`.
+
+[Themes](/v3/guides/theming), [breakpoints](/v3/references/breakpoints), [media queries](/v3/references/media-queries), [variants](/v3/references/variants), [dynamic functions](/v3/references/dynamic-functions), [`<ScopedTheme />`](/v3/references/scoped-theme), [`<Display />` and `<Hide />`](/v3/references/display-hide), [`useUnistyles`](/v3/references/use-unistyles) and [`withUnistyles`](/v3/references/with-unistyles) work as described in the rest of these docs, with these differences:
+
+- `rt.insets` are the insets of the screen the style is used on, not of the window. A screen under a navigation bar, a tab and a sheet each get their own, and `rt.insets.ime` is how much of that screen the keyboard covers.
+- `rt.screen` and `UnistylesRuntime.screen` are the size of the window on Android. On iOS a screen can't see the window, so they are the size of the biggest screen with mounted Unistyles components. `UnistylesRuntime.insets` are the insets of that screen.
+- `styles.useVariants(...)` returns the styles to use. A call that ignores what it returns does nothing.
+- Styles from `StyleSheet.create` can't be read or spread. A spread style is ignored, with a warning in development. Combine styles with an array: `style={[styles.a, styles.b]}`.
+- `theme` in a StyleSheet stands for the current theme: read its properties, don't compare it with the object you registered.
+- `withUnistyles` updates the wrapped component by rendering it, and passes `ref` on to it. It has no `contentContainerStyle` mapping, use `ScrollViewContent` instead.
+- A media query with a breakpoint that is not registered never matches, and warns in development.
+- There are no components swapped in by a bundler plugin: import them from `unistyles`. `createUnistylesComponent` replaces `createUnistylesElement`, and a style array replaces `StyleSheet.flatten` and `StyleSheet.compose`.
+
+### Style property names
+
+Unistyles has two modes, which decide what property names a StyleSheet accepts:
+
+- `strict` is the default, and is meant for new apps. You use NitroUI's own names, such as `background`, `cornerRadius` or `translateX`.
+- `compat` is meant for apps that are moving from React Native. You keep React Native's names, such as `backgroundColor`, `borderRadius` or `transform`, and Unistyles translates them. Properties NitroUI can't express are type errors, and in development they print a warning and are ignored.
+
+To use `compat`, set it in both the configuration and the types:
+
+```ts title="src/unistyles.ts"
+StyleSheet.configure({
+    themes: { light: lightTheme, dark: darkTheme },
+    breakpoints,
+    settings: { adaptiveThemes: true, mode: 'compat' }
+})
+
+declare module 'unistyles' {
+    export interface UnistylesSettings { mode: 'compat' }
+}
+```
+
+With `mode: 'compat'` in the types, `settings.mode` can't be left out of `StyleSheet.configure`: the app would run in `strict` and drop every React Native name. NitroUI's own names keep working in `compat`, so you can move a StyleSheet over one property at a time and switch to `strict` at the end. The [package README](https://github.com/jpudysz/react-native-unistyles/tree/main/packages/nitro-ui) lists every translated property.
+
+### Not available yet
+
+- `rt.fontScale`, `rt.pixelRatio`, `rt.contentSizeCategory` and `rt.rtl`, and so `StyleSheet.hairlineWidth`. NitroUI doesn't expose them yet.
+- The status bar and the navigation bar on `rt` and `UnistylesRuntime`, `setImmersiveMode` and `setRootViewBackgroundColor`. `Appearance.setColorScheme` from `nitro-ui-renderer` sets the color of the status bar icons.
+- `UnistylesRuntime.orientation`: use `isPortrait` and `isLandscape`.
+- `settings.nativeBreakpointsMode`: breakpoints are in points.
+- `StyleSheet.absoluteFillObject` (use `StyleSheet.absoluteFill`) and `StyleSheet.addChangeListener`.
+- The enums `UnistyleDependency`, `ColorScheme`, `Orientation` and `StatusBarStyle`. `colorScheme` is the string `'light'` or `'dark'`.
+- Web, server-side rendering and `CSSVars`, because NitroUI is native only.
+- A Reanimated integration. NitroUI has its own animations.
+- A Jest mock. NitroUI tests run inside the app with `nitro-ui-harness`.
+
+The [API differences](https://github.com/jpudysz/react-native-unistyles/blob/main/skills/unistyles-react-native-to-nitro-ui-migration/references/api-differences.md) of the migration skill list every API with what replaces it.
+
+### Migrating from React Native
+
+The `unistyles-react-native-to-nitro-ui-migration` skill helps AI coding agents move your styles to NitroUI. It starts in `compat` mode, uses type errors as the list of what needs to change, and can switch to `strict` at the end:
+
+```shell
+npx skills add jpudysz/react-native-unistyles
+```
+
+The skill covers styling only. For the rest of the app (navigation, lists, gestures, native modules), use NitroUI's own migration skill. Apps still on Unistyles 2.0 need to [migrate to 3.0](/v3/start/migration-guide) first.
+
+</Seo>

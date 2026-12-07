@@ -1,0 +1,83 @@
+import { realpathSync } from 'node:fs'
+import { dirname, join, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { type Node, transformModule } from './transform'
+
+/**
+ * The bundler plugin of Unistyles for NitroUI. List it in app.json:
+ *
+ * ```json
+ * { "bundler": { "plugins": ["unistyles/bundler"] } }
+ * ```
+ *
+ * Or with options: `["unistyles/bundler", { "inline": false }]`.
+ *
+ * - `registerApp` and `renderRoot` from `nitro-ui-renderer` become Unistyles' own, which add what
+ *   Unistyles needs to each root.
+ * - `<View>`, `<Text>` and `<Image>` from `unistyles` become NitroUI views in the components that render
+ *   them, so they cost what NitroUI's own views cost. `inline: false` turns this off.
+ */
+export type UnistylesBundlerOptions = {
+    /** Compiles View, Text and Image to NitroUI views where that can't change what they do. Defaults to true. */
+    inline?: boolean
+}
+
+// The parts of NitroUI's bundler (a Rolldown plugin) this uses, without depending on Rolldown.
+type TransformContext = { parse(code: string, options: { lang: string }): unknown }
+
+type TransformMeta = { moduleType?: string }
+
+const LANGS = new Set(['js', 'jsx', 'ts', 'tsx'])
+
+const SRC = dirname(dirname(realpathSync(fileURLToPath(import.meta.url))))
+
+const ROOT_MODULE = join(SRC, 'components', 'root.ts')
+
+const COMPILED_MODULE = join(SRC, 'compiled.ts')
+
+// Unistyles and NitroUI themselves are left as they are; `\0` marks a virtual module.
+const isSkipped = (id: string) =>
+    id.startsWith('\0') || id.startsWith(SRC + sep) || id.includes(`${sep}nitro-ui-renderer${sep}`)
+
+export default function unistylesBundlerPlugin(_context: unknown, options?: UnistylesBundlerOptions) {
+    const inline = options?.inline !== false
+
+    return {
+        name: 'unistyles',
+        transform: {
+            filter: { code: /nitro-ui-renderer|unistyles/ },
+            handler(this: TransformContext, code: string, id: string, meta?: TransformMeta) {
+                const lang = meta?.moduleType
+
+                if (lang === undefined || !LANGS.has(lang) || isSkipped(id)) {
+                    return null
+                }
+
+                let program: Node
+
+                try {
+                    program = this.parse(code, { lang }) as Node
+                } catch {
+                    // the bundler parses it again and reports the error, in the module it belongs to
+                    return null
+                }
+
+                const output = transformModule(code, program, {
+                    rootModule: ROOT_MODULE,
+                    compiledModule: COMPILED_MODULE,
+                    inline,
+                })
+
+                if (output === undefined) {
+                    return null
+                }
+
+                return {
+                    code: output.toString(),
+                    map: output.generateMap({ hires: true, source: id, includeContent: true }),
+                }
+            },
+        },
+    }
+}

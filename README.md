@@ -45,6 +45,11 @@ Then follow [installation guides](https://unistyl.es/v3/start/getting-started) f
 - [API](https://unistyl.es/v3/references/stylesheet)
 - [Tutorial](https://unistyl.es/v3/tutorial/intro)
 - [LLMs](https://unistyl.es/v3/llms/info)
+- [Unistyles for NitroUI (alpha)](https://unistyl.es/v3/other/nitro-ui)
+
+## Unistyles for NitroUI (alpha)
+
+This repository also contains `unistyles`, a port of Unistyles to [NitroUI](https://nitro-ui.com), Margelo's React framework that is not React Native. It keeps the same `StyleSheet` API with themes, breakpoints, media queries and variants, and writes theme, screen size and safe area changes straight to the native views. It is in alpha and written in TypeScript only. The code and its documentation live in [`packages/nitro-ui`](https://github.com/jpudysz/react-native-unistyles/tree/main/packages/nitro-ui). To move an app from `react-native-unistyles`, use the `unistyles-react-native-to-nitro-ui-migration` skill below.
 
 ## AI agent skills
 
@@ -52,6 +57,7 @@ This repository ships skills for AI coding agents (Claude Code, Codex, Cursor an
 
 - `react-native-unistyles-v3` - setup, theming, responsive styles, variants, web and 3rd party integrations
 - `unistyles-v2-to-v3-migration` - step by step migration from Unistyles 2.0
+- `unistyles-react-native-to-nitro-ui-migration` - move the styling of a React Native app from `react-native-unistyles` to `unistyles` for NitroUI (alpha)
 
 ```shell
 npx skills add jpudysz/react-native-unistyles

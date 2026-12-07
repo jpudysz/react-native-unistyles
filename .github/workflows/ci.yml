@@ -43,6 +43,13 @@ jobs:
       - name: Run tests
         run: bun run test
 
+      - name: Check the NitroUI package
+        working-directory: packages/nitro-ui
+        run: |
+          bun run check:ci
+          bun run typecheck
+          bun run test
+
   nextjs:
     runs-on: ubuntu-latest
     timeout-minutes: 20

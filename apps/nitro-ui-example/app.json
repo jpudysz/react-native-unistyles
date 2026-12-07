@@ -1,0 +1,10 @@
+{
+  "name": "UnistylesExample",
+  "modules": [
+    "Modules/*",
+    "node_modules/nitro-ui-glass"
+  ],
+  "bundler": {
+    "plugins": ["unistyles/bundler"]
+  }
+}

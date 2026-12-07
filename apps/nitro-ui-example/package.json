@@ -1,0 +1,26 @@
+{
+  "name": "nitro-ui-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit",
+    "test": "nitro-ui test"
+  },
+  "dependencies": {
+    "nitro-ui-core": "0.4.0",
+    "nitro-ui-renderer": "0.4.0",
+    "nitro-ui-navigation": "0.4.0",
+    "nitro-ui-glass": "0.4.0",
+    "nitro-ui-cli": "0.4.0",
+    "react": "19.3.0",
+    "unistyles": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2",
+    "nitro-ui-harness": "0.4.0"
+  }
+}
