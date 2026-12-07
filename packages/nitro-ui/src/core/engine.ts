@@ -561,7 +561,7 @@ const unmount = (instance: Tracked) => {
 
 const onChange = (change: Change) => {
     if (change.invalidate !== 0) {
-        forEachSheet((sheet) => sheet.invalidate(change.invalidate, change.themeName, change.controller))
+        forEachSheet((sheet) => sheet.invalidate(change.invalidate, change.themeName, change.controllerId))
     }
 
     recordChange(change)

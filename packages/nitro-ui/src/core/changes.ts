@@ -1,5 +1,5 @@
 import { Dependency, type DependencyMask, EVERYTHING, THEME } from './dependencies'
-import { type ControllerState, getEffectiveThemeName, type Scope } from './state'
+import { getEffectiveThemeName, type Scope } from './state'
 
 export type Change = {
     // views and hooks that depend on any of these are updated
@@ -8,8 +8,9 @@ export type Change = {
     invalidate: DependencyMask
     // only this theme changed (updateTheme)
     themeName?: string
-    // only this screen changed (insets, keyboard)
-    controller?: ControllerState
+    // only this screen changed (insets, keyboard). Its id, not the screen: the last changes are kept for a
+    // while, and must not keep a closed screen alive.
+    controllerId?: number
 }
 
 type ChangeHandler = (change: Change) => void
@@ -63,7 +64,7 @@ const touches = (change: Change, what: DependencyMask, mask: DependencyMask, sco
 
     const controller = scope.controller
 
-    if (change.controller !== undefined && controller !== undefined && controller !== change.controller) {
+    if (change.controllerId !== undefined && controller !== undefined && controller.id !== change.controllerId) {
         return false
     }
 

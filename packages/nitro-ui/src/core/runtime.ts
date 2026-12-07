@@ -250,7 +250,7 @@ const readController = (controllerState: ControllerState) => {
         controllerState.insets = copyInsets(insets)
         controllerState.ime = ime
         // nothing of this screen is mounted, only cached StyleSheet results have to go
-        emitChange({ affect: 0, invalidate: PER_CONTROLLER, controller: controllerState })
+        emitChange({ affect: 0, invalidate: PER_CONTROLLER, controllerId: controllerState.id })
     }
 }
 
@@ -308,7 +308,7 @@ const onInsets = (controllerState: ControllerState, insets: Insets) => {
     }
 
     controllerState.insets = copyInsets(insets)
-    emitChange({ affect: Dependency.Insets, invalidate: Dependency.Insets, controller: controllerState })
+    emitChange({ affect: Dependency.Insets, invalidate: Dependency.Insets, controllerId: controllerState.id })
 }
 
 const onKeyboardInset = (controllerState: ControllerState, inset: number) => {
@@ -317,7 +317,7 @@ const onKeyboardInset = (controllerState: ControllerState, inset: number) => {
     }
 
     controllerState.ime = inset
-    emitChange({ affect: Dependency.Ime, invalidate: Dependency.Ime, controller: controllerState })
+    emitChange({ affect: Dependency.Ime, invalidate: Dependency.Ime, controllerId: controllerState.id })
 }
 
 const onSize = (controllerState: ControllerState, reported: Size) => {
@@ -393,7 +393,7 @@ const teardownController = (controllerState: ControllerState) => {
     // It stays in `observed`: a component hidden by <Activity> retains it again when it is shown.
     forEachSheet((sheet) => sheet.forgetController(controllerState.id))
     // StyleSheets used outside of any screen read the insets of the screen that reports the size
-    emitChange({ affect: 0, invalidate: PER_CONTROLLER, controller: controllerState })
+    emitChange({ affect: 0, invalidate: PER_CONTROLLER, controllerId: controllerState.id })
     selectScreenSource(false)
 }
 

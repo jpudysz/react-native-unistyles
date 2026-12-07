@@ -1,15 +1,6 @@
 import { type DependencyMask, EVERYTHING, PER_CONTROLLER, THEME, trackDependencies } from './dependencies'
 import { type RawStyle, resolveStyle, type Variants } from './resolve'
-import {
-    type ControllerState,
-    getEffectiveThemeName,
-    GLOBAL_SCOPE,
-    type Scope,
-    sheetRuntime,
-    sheetTheme,
-    state,
-    withScope,
-} from './state'
+import { getEffectiveThemeName, GLOBAL_SCOPE, type Scope, sheetRuntime, sheetTheme, state, withScope } from './state'
 import { type Buckets, EMPTY_BUCKETS, shareBuckets, toBuckets } from './vocabulary'
 import { warnOnce } from './warn'
 
@@ -232,7 +223,7 @@ export class Sheet {
     }
 
     // Drops cached results that read something that has just changed, and only those.
-    invalidate(mask: DependencyMask, themeName: string | undefined, controller: ControllerState | undefined) {
+    invalidate(mask: DependencyMask, themeName: string | undefined, controllerId: number | undefined) {
         if (mask === EVERYTHING) {
             // also the results that depend on nothing: the mode or the breakpoints can have changed
             this.computed.clear()
@@ -247,9 +238,9 @@ export class Sheet {
             }
 
             if (
-                controller !== undefined &&
+                controllerId !== undefined &&
                 computed.controllerId !== undefined &&
-                computed.controllerId !== controller.id
+                computed.controllerId !== controllerId
             ) {
                 continue
             }

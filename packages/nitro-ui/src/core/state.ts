@@ -1,3 +1,5 @@
+import type { FrameSlot } from './frames'
+
 import { Dependency, type DependencyMask, recordDependency } from './dependencies'
 import { lazyProxy } from './utils'
 import { error } from './warn'
@@ -47,6 +49,8 @@ export type Scope = {
     readonly key: string
     readonly scopedTheme: string | undefined
     readonly controller: ControllerState | undefined
+    // the frames of `style={styles.card}` on this screen (frames.ts), kept here so they go away with it
+    readonly frames: WeakMap<object, FrameSlot>
 }
 
 export const ZERO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -134,7 +138,7 @@ export const requireTheme = (name: string | undefined): object => {
 // scopes of components that are on no screen
 const scopedThemeScopes = new Map<string, Scope>()
 
-export const GLOBAL_SCOPE: Scope = { key: '|', scopedTheme: undefined, controller: undefined }
+export const GLOBAL_SCOPE: Scope = { key: '|', scopedTheme: undefined, controller: undefined, frames: new WeakMap() }
 
 // Scopes are cached, so the same screen and scoped theme always give the same object.
 // The scopes of a screen are kept on the screen itself and go away with it.
@@ -148,7 +152,7 @@ export const getScope = (controller: ControllerState | undefined, scopedTheme: s
     let scope = cache.get(name)
 
     if (scope === undefined) {
-        scope = { key: `${name}|${controller?.id ?? ''}`, scopedTheme, controller }
+        scope = { key: `${name}|${controller?.id ?? ''}`, scopedTheme, controller, frames: new WeakMap() }
         cache.set(name, scope)
     }
 

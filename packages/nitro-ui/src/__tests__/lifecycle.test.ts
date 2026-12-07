@@ -354,6 +354,54 @@ describe('screens', () => {
 
         expect(visible?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 44, 'NLPoint'])
     })
+
+    it('lets a closed screen go: nothing Unistyles keeps holds on to it', async () => {
+        const styles = create((theme: Theme) => ({ box: { background: theme.bg, padding: 4 } }))
+        let collected = 0
+        const registry = new FinalizationRegistry(() => {
+            collected++
+        })
+        let setOpen: (open: boolean) => void = () => {}
+        const Screen = () => {
+            const [screen] = useState(() => {
+                const controller = new FakeController()
+
+                registry.register(controller, 'screen')
+
+                return controller
+            })
+
+            // the cached frame of a static style, and an array that is resolved on every render
+            return onScreen(screen, h(Fragment, null, h(View, { style: styles.box }), h(View, { style: [styles.box] })))
+        }
+        const App = () => {
+            const [open, set] = useState(true)
+
+            setOpen = set
+
+            return h(NitroView, null, open ? h(Screen) : null)
+        }
+
+        await mountApp(h(App))
+
+        // more screens than the changes Unistyles remembers
+        for (let opened = 1; opened < 21; opened++) {
+            setOpen(false)
+            await settle()
+            setOpen(true)
+            await settle()
+        }
+
+        setOpen(false)
+        await settle()
+
+        for (let attempt = 0; attempt < 20 && collected < 21; attempt++) {
+            Bun.gc(true)
+            await settle()
+        }
+
+        expect(collected).toBe(21)
+    })
 })
 
 describe('the ref of the user', () => {

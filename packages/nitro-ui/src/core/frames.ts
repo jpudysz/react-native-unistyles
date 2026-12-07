@@ -22,11 +22,10 @@ export type HostFrame = {
     readonly resolved: Resolved
 }
 
-type FrameSlot = { [kind in HostKind]?: HostFrame }
-
-// The frames of `style={styles.card}`, the most common style, per screen and kind of view. Every
-// component given the same style on a screen renders with the same frame, without resolving anything.
-const staticFrames = new WeakMap<object, Map<Scope, FrameSlot>>()
+// The frames of `style={styles.card}`, the most common style, per kind of view. Every component given the
+// same style on a screen renders with the same frame, without resolving anything. A screen keeps its own
+// (Scope.frames): a StyleSheet lives as long as the app, so a cache on it would keep every closed screen.
+export type FrameSlot = { [kind in HostKind]?: HostFrame }
 
 const newFrame = (kind: HostKind, input: Input, scope: Scope): HostFrame => ({
     kind,
@@ -40,18 +39,11 @@ const sameValues = (a: Buckets, b: Buckets) =>
     shallowEqual(a.layout, b.layout) && shallowEqual(a.style, b.style) && shallowEqual(a.text, b.text)
 
 const slotOf = (style: object, scope: Scope): FrameSlot => {
-    let byScope = staticFrames.get(style)
-
-    if (byScope === undefined) {
-        byScope = new Map()
-        staticFrames.set(style, byScope)
-    }
-
-    let slot = byScope.get(scope)
+    let slot = scope.frames.get(style)
 
     if (slot === undefined) {
         slot = {}
-        byScope.set(scope, slot)
+        scope.frames.set(style, slot)
     }
 
     return slot
