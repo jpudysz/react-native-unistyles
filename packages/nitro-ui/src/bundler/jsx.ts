@@ -1,42 +1,65 @@
 // JSX attributes and children as the JavaScript React would get for them. The parser leaves JSX text
-// and attribute strings undecoded, so character references are decoded here.
+// and attribute strings undecoded, so character references are decoded here, the way oxc does.
 
-import { type Node, sourceOf } from './ast'
+import { type Node, sourceOf, walk } from './ast'
+import { ENTITIES } from './entities'
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+const MAX_CODE_POINT = 0x10ffff
 
+const fromCodePoint = (codePoint: number) => (codePoint <= MAX_CODE_POINT ? String.fromCodePoint(codePoint) : undefined)
+
+// What a reference stands for; a reference JSX doesn't know stays as it was written.
 const decodeReference = (name: string): string | undefined => {
-    if (name.startsWith('#x') || name.startsWith('#X')) {
-        return String.fromCodePoint(Number.parseInt(name.slice(2), 16))
+    if (/^#x[0-9a-fA-F]+$/.test(name)) {
+        return fromCodePoint(Number.parseInt(name.slice(2), 16))
     }
 
-    if (name.startsWith('#')) {
-        return String.fromCodePoint(Number.parseInt(name.slice(1), 10))
+    if (/^#[0-9]+$/.test(name)) {
+        return fromCodePoint(Number.parseInt(name.slice(1), 10))
     }
 
-    return ENTITIES[name]
+    return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : undefined
 }
 
-// The text with its character references decoded, or undefined for a reference this doesn't know.
+// The text with its character references decoded. Undefined for a reference too long to be sure how the
+// parser reads it: the plugin then leaves the text to JSX.
 export const decode = (text: string): string | undefined => {
-    let known = true
-    const decoded = text.replace(/&([^;\s&]{1,10});/g, (reference, name: string) => {
-        const character = decodeReference(name)
-
-        if (character === undefined) {
-            known = false
-
-            return reference
+    let sure = true
+    const decoded = text.replace(/&([^;\s&<]*);/g, (reference, name: string) => {
+        if (name.length > 10) {
+            sure = false
         }
 
-        return character
+        return decodeReference(name) ?? reference
     })
 
-    return known ? decoded : undefined
+    return sure ? decoded : undefined
 }
 
-// Babel's cleanJSXElementLiteralChild: lines are trimmed where they meet other lines, empty ones are
-// dropped, the rest are joined with a space.
+// Whitespace other than spaces, tabs and line breaks, which JSX tools trim in different ways.
+const UNUSUAL_WHITESPACE = /[^\S \t\n\r]/
+
+// A text child whose whitespace is read here the way oxc reads it: only spaces, tabs and line breaks, and
+// no reference that decodes to whitespace.
+export const isPlainText = (raw: string) => {
+    if (UNUSUAL_WHITESPACE.test(raw) || decode(raw) === undefined) {
+        return false
+    }
+
+    for (const [, name] of raw.matchAll(/&([^;\s&<]*);/g)) {
+        const character = decodeReference(name as string)
+
+        if (character !== undefined && /\s/.test(character)) {
+            return false
+        }
+    }
+
+    return true
+}
+
+// oxc's rule for text children: lines are trimmed of spaces and tabs where they meet other lines, empty
+// ones are dropped, the rest are joined with a space. A tab inside a line stays (Babel would make it a
+// space). Only for plain text (isPlainText).
 const jsxText = (raw: string) => {
     const lines = raw.split(/\r\n|\n|\r/)
     let lastNonEmpty = 0
@@ -50,14 +73,14 @@ const jsxText = (raw: string) => {
     let text = ''
 
     lines.forEach((line, index) => {
-        let trimmed = line.replace(/\t/g, ' ')
+        let trimmed = line
 
         if (index !== 0) {
-            trimmed = trimmed.replace(/^[ ]+/, '')
+            trimmed = trimmed.replace(/^[ \t]+/, '')
         }
 
         if (index !== lines.length - 1) {
-            trimmed = trimmed.replace(/[ ]+$/, '')
+            trimmed = trimmed.replace(/[ \t]+$/, '')
         }
 
         if (trimmed !== '') {
@@ -72,7 +95,8 @@ const jsxText = (raw: string) => {
 const expressionOf = (code: string, container: Node) =>
     container.expression.type === 'JSXEmptyExpression' ? undefined : `(${sourceOf(code, container.expression)})`
 
-export const attributeValue = (code: string, attribute: Node) => {
+// The value of an attribute, or undefined for a string whose references can't be decoded here.
+export const attributeValue = (code: string, attribute: Node): string | undefined => {
     const value = attribute.value
 
     if (value === null || value === undefined) {
@@ -80,7 +104,9 @@ export const attributeValue = (code: string, attribute: Node) => {
     }
 
     if (value.type === 'Literal') {
-        return JSON.stringify(decode(value.value))
+        const decoded = decode(value.value)
+
+        return decoded === undefined ? undefined : JSON.stringify(decoded)
     }
 
     if (value.type === 'JSXExpressionContainer') {
@@ -88,6 +114,27 @@ export const attributeValue = (code: string, attribute: Node) => {
     }
 
     return `(${sourceOf(code, value)})`
+}
+
+export const containsJSX = (node: Node | null | undefined) => {
+    let found = false
+
+    if (node) {
+        walk(node, (child) => {
+            found ||= child.type === 'JSXElement' || child.type === 'JSXFragment'
+        })
+    }
+
+    return found
+}
+
+// A child that `childrenValue` can turn into JavaScript: plain text, or an expression without JSX in it.
+export const isSimpleTextChild = (child: Node) => {
+    if (child.type === 'JSXText') {
+        return isPlainText(child.value)
+    }
+
+    return child.type === 'JSXExpressionContainer' && !containsJSX(child.expression)
 }
 
 const childValue = (code: string, child: Node) => {
@@ -100,7 +147,7 @@ const childValue = (code: string, child: Node) => {
     return text === '' ? undefined : JSON.stringify(text)
 }
 
-// The children of an element made only of text and expressions, as what React gives it as `children`.
+// The children of an element made only of simple text children, as what React gives it as `children`.
 export const childrenValue = (code: string, element: Node) => {
     const parts = element.children
         .map((child: Node) => childValue(code, child))

@@ -54,7 +54,16 @@ export default function unistylesBundlerPlugin(_context: unknown, options?: Unis
                     return null
                 }
 
-                const output = transformModule(code, this.parse(code, { lang }) as Node, {
+                let program: Node
+
+                try {
+                    program = this.parse(code, { lang }) as Node
+                } catch {
+                    // the bundler parses it again and reports the error, in the module it belongs to
+                    return null
+                }
+
+                const output = transformModule(code, program, {
                     rootModule: ROOT_MODULE,
                     compiledModule: COMPILED_MODULE,
                     inline,

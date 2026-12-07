@@ -154,16 +154,17 @@ describe('the elements it leaves to the components', () => {
         ).toBeUndefined()
     })
 
-    it('with spread props, or a text with elements in it', () => {
-        expect(body(`${IMPORTS}const A = (props) => <View {...props} />`)).toBeUndefined()
-        expect(body(`${IMPORTS}const A = () => <Text>a <Text>b</Text></Text>`)).toBeUndefined()
-        expect(body(`${IMPORTS}const A = () => <Text>&copy;</Text>`)).toBeUndefined()
-    })
-
-    it('but still changes the children of one it leaves', () => {
-        const output = body(`${IMPORTS}const A = (props) => <View {...props}><View /></View>`)
-
-        expect(output).toContain('<View {...props}><__UnistylesView')
+    it("in a function the module calls as a plain function, where a hook would be its caller's", () => {
+        expect(
+            body(`${IMPORTS}function Row(item) { return <View /> }\nconst A = ({ items }) => <>{items.map(Row)}</>`),
+        ).toBeUndefined()
+        expect(body(`${IMPORTS}function Row(item) { return <View /> }\nexport const row = Row(1)`)).toBeUndefined()
+        expect(
+            body(
+                `${IMPORTS}class Screen extends Component { render() { const Header = () => <View />; return Header() } }`,
+            ),
+        ).toBeUndefined()
+        expect(body(`${IMPORTS}export const RENDER_EMPTY = () => <View />`)).toBeUndefined()
     })
 
     it('outside components, or when the name is not the import', () => {
@@ -174,6 +175,77 @@ describe('the elements it leaves to the components', () => {
 
     it('when inlining is turned off', () => {
         expect(compile(`${IMPORTS}const A = () => <View />`, { ...OPTIONS, inline: false })).toBeUndefined()
+    })
+})
+
+describe("the elements with props the fast path can't take apart", () => {
+    it("go through hostProps, as in Unistyles' own component, so a branch never changes their type", () => {
+        const output = body(
+            `${IMPORTS}const A = (props) => <View key="k" {...props} style={s.a} accessible onLayout={() => go()}><View /></View>`,
+        )
+
+        expect(squash(output)).toContain(
+            `<__UnistylesView key="k" {...__unistylesHostProps("View", { ...props, "style": (s.a), "accessible": true, "onLayout": (() => go()),}, __unistylesScope)}><__UnistylesView`,
+        )
+        expect(output).toContain('</__UnistylesView>) }')
+    })
+
+    it('give a text with elements or unusual whitespace its children the way JSX reads them', () => {
+        expect(squash(body(`${IMPORTS}const A = () => <Text color="red">a <Text>b</Text></Text>`))).toContain(
+            `<__UnistylesText {...__unistylesHostProps("Text", { "color": "red", "children": (<>a <Text>b</Text></>).props.children }, __unistylesScope)} />`,
+        )
+        expect(body(`${IMPORTS}const A = () => <Text>\n\t\ta\tb\n\t</Text>`)).toContain('text={"a\\tb"}')
+        expect(body(`${IMPORTS}const A = () => <Text>a&nbsp;</Text>`)).toContain('(<>a&nbsp;</>).props.children')
+    })
+
+    it("decode every reference JSX knows, and leave the ones it doesn't as they are", () => {
+        expect(body(`${IMPORTS}const A = () => <Text>&copy; &#65;&#x42; &foo; &#xZZ; &#99999999;</Text>`)).toContain(
+            'text={"© AB &foo; &#xZZ; &#99999999;"}',
+        )
+        expect(body(`${IMPORTS}const A = (p) => <View {...p} title="&#0000000000065;" />`)).toContain(
+            '"title": (<x value="&#0000000000065;" />).props.value,',
+        )
+    })
+
+    it('still compile a component inside the text of another', () => {
+        const output = body(
+            `${IMPORTS}export function A({ items }) { return <Text>{items.map((item) => { const Icon = () => <View />; return item })}</Text> }`,
+        )
+
+        expect(output?.match(/useUnistylesScope\$\(\)/g)?.length).toBe(2)
+    })
+})
+
+describe('the module around them', () => {
+    it('gets its import after its directives and hashbang, also without a semicolon', () => {
+        expect(compile(`'use no memo'\n${IMPORTS}export const A = () => <View />`)).toStartWith(
+            `'use no memo'\nimport { useUnistylesCompiledScope`,
+        )
+        expect(compile(`#!/usr/bin/env node\n${IMPORTS}export const A = () => <View />`)).toStartWith(
+            `#!/usr/bin/env node\nimport { useUnistylesCompiledScope`,
+        )
+        expect(body(`"use client" // a comment\n${IMPORTS}export const A = () => <View />`)).toBeDefined()
+    })
+
+    it('keeps an arrow function whole when a comment before its body has a `=>`', () => {
+        expect(body(`${IMPORTS}export const A = (a: () => void) => /* => */ <View />`)).toContain(
+            '(a: () => void) => { const __unistylesScope',
+        )
+        expect(body(`${IMPORTS}export const A = () => // returns =>\n    <View />`)).toContain(
+            '() => { const __unistylesScope',
+        )
+    })
+
+    it('redirects registerApp from a namespace import and from a re-export', () => {
+        expect(compile(`import * as NitroUI from 'nitro-ui-renderer'\nNitroUI.registerApp(App)`)).toBe(
+            `import * as NitroUI from 'nitro-ui-renderer' import { registerApp as __unistylesRegisterApp, renderRoot as __unistylesRenderRoot } from "/unistyles/root.ts";\n__unistylesRegisterApp(App)`,
+        )
+        expect(compile(`export { registerApp as register, View } from 'nitro-ui-renderer'`)).toBe(
+            `export { registerApp as register } from "/unistyles/root.ts"; export { View } from 'nitro-ui-renderer';`,
+        )
+        expect(compile(`export * from 'nitro-ui-renderer'`)).toBe(
+            `export * from 'nitro-ui-renderer' export { registerApp, renderRoot } from "/unistyles/root.ts";`,
+        )
     })
 })
 
@@ -188,6 +260,17 @@ describe('the plugin', () => {
         expect(run('/app/node_modules/nitro-ui-renderer/src/index.ts')).toBeNull()
         expect(run('/app/src/App.tsx')?.code).toContain('<__UnistylesView')
         expect(run('/app/src/App.tsx')?.map.mappings.length).toBeGreaterThan(0)
+    })
+
+    it("leaves a module it can't parse to the bundler, which reports the error", () => {
+        const plugin = unistylesBundlerPlugin(undefined)
+        const parse = (code: string, { lang }: { lang: string }) => parseAst(code, { lang: lang as 'tsx' })
+
+        expect(
+            plugin.transform.handler.call({ parse }, `${IMPORTS}export const A = () => <View`, '/app/A.tsx', {
+                moduleType: 'tsx',
+            }),
+        ).toBeNull()
     })
 })
 
@@ -275,5 +358,76 @@ export function Screen({ count }) {
         expect(fast.themeCalls).toBe(plain.themeCalls)
         expect(fast.renders).toBe(1)
         expect(plain.before.find((view) => view.type === 'Text')?.state.text).toBe('Count: 3')
+    })
+
+    it("renders props it can't take apart the same, and keeps the views when a branch flips", async () => {
+        const branches = `import { createElement } from 'react'
+import { useState } from 'react'
+import { StyleSheet, Text, View } from 'unistyles'
+
+const styles = StyleSheet.create((theme) => ({
+    card: { padding: theme.gap, background: theme.bg },
+    label: { color: theme.fg },
+}))
+
+export const controls = { flip: () => {} }
+
+export function Screen() {
+    const [spread, setSpread] = useState(false)
+    const extra = { accessibilityLabel: 'extra', style: styles.label }
+
+    controls.flip = () => setSpread((value) => !value)
+
+    return (
+        <View style={styles.card}>
+            {spread ? <View {...extra} style={styles.card} /> : <View style={styles.card} />}
+            <Text {...extra} fontSize={14} title="&#0000000000065;">
+                Tom	&amp;&nbsp;Jerry <Text style={styles.label}>nested</Text>
+            </Text>
+        </View>
+    )
+}
+`
+        const compiled = transformModule(branches, parseAst(branches, { lang: 'tsx' }) as unknown as Node, {
+            ...OPTIONS,
+            compiledModule: join(import.meta.dir, '..', 'compiled.ts'),
+        })?.toString() as string
+
+        expect(compiled).toContain('__unistylesHostProps("View"')
+        expect(compiled).toContain('__unistylesHostProps("Text"')
+
+        const mount = async (name: string, code: string) => {
+            const module = await load(name, code)
+
+            resetAll()
+            StyleSheet.configure({
+                themes: { light: { bg: '#ffffff', fg: '#000000', gap: 8 } },
+                settings: { initialTheme: 'light' },
+            } as never)
+
+            const controller = await mountApp(h(module.Screen as never))
+            const views = () => findAll(controller.view)
+            const snapshot = () =>
+                views().map((view: FakeView) => ({
+                    type: view.type,
+                    state: { ...view.state },
+                    layout: view.layoutValues,
+                }))
+            const before = snapshot()
+            const flipped = views()[1]
+
+            module.controls.flip()
+            await settle()
+
+            return { before, after: snapshot(), kept: views()[1] === flipped }
+        }
+
+        const plain = await mount('branches-plain', branches)
+        const fast = await mount('branches-compiled', compiled)
+
+        expect(fast.before).toEqual(plain.before)
+        expect(fast.after).toEqual(plain.after)
+        expect(plain.kept).toBe(true)
+        expect(fast.kept).toBe(true)
     })
 })
