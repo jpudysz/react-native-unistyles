@@ -20,7 +20,8 @@ export type HostFrame = {
     readonly scope: Scope
     // the change counter it was resolved at
     epoch: number
-    readonly resolved: Resolved
+    // replaced when the style starts to depend on something else and its values stay the same
+    resolved: Resolved
 }
 
 // The frames a screen keeps (Scope.frames), so a component given the same style on a screen renders with
@@ -134,7 +135,12 @@ const refresh = (slot: FrameSlot, cached: HostFrame, scope: Scope): HostFrame =>
         sameValues(resolved.buckets, cached.resolved.buckets)
     ) {
         // A change this style doesn't depend on: the same frame tells React there is nothing to do.
+        // What it depends on can still have changed, and a view that mounts with it later needs that.
         cached.epoch = epoch
+
+        if (resolved.mask !== cached.resolved.mask) {
+            cached.resolved = { buckets: cached.resolved.buckets, mask: resolved.mask }
+        }
 
         return cached
     }

@@ -302,6 +302,35 @@ describe('the frame a view renders with', () => {
         expect(frame([s.card, { opacity: 0.5 }]).resolved.buckets.style).toMatchObject({ opacity: 0.5 })
     })
 
+    it('gives a view that mounts later what the style depends on now, also when its values stayed the same', async () => {
+        // the insets count only in the dark theme, and are 0 when it switches
+        const styles = StyleSheet.create(((theme: Theme, rt: any) => ({
+            box: { paddingTop: theme.bg === '#000000' ? rt.insets.top : 0 },
+        })) as never) as any
+        let show: () => void = () => {}
+        const App = () => {
+            const [shown, set] = useState(false)
+
+            show = () => set(true)
+
+            return h(Fragment, null, h(View, { style: styles.box }), shown ? h(View, { style: styles.box }) : null)
+        }
+        const controller = new FakeController()
+
+        await mountApp(h(App), controller)
+        UnistylesRuntime.setTheme('dark' as never)
+        await settle()
+        show()
+        await settle()
+        controller.setInsets({ top: 20 })
+        await settle()
+
+        const [first, later] = findAll(controller.view, 'View')
+
+        expect(first?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 20, 'NLPoint'])
+        expect(later?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 20, 'NLPoint'])
+    })
+
     it('follows a change it depends on, and stays the same for one it does not', () => {
         const s = styles()
         const frame = () => frameFor('View', [s.card, s.active], undefined, undefined, GLOBAL_SCOPE)
