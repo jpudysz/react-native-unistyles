@@ -216,6 +216,48 @@ describe('layout changes', () => {
         expect(layoutStats.solves).toBe(solvesBefore + 1)
     })
 
+    it('lays out views that mount out of date, and the changes after them', async () => {
+        const styles = create((theme: Theme) => ({ box: { padding: theme.gap } }))
+        let show: () => void = () => {}
+        // like a sibling that restores a saved theme: its layout effect runs before the views mount
+        const Restore = () => {
+            useLayoutEffect(() => {
+                UnistylesRuntime.updateTheme('light' as never, ((theme: Theme) => ({ ...theme, gap: 16 })) as never)
+            }, [])
+
+            return null
+        }
+        const App = () => {
+            const [shown, set] = useState(false)
+
+            show = () => set(true)
+
+            return shown
+                ? h(Fragment, null, h(Restore), h(View, { style: styles.box }), h(View, { style: styles.box }))
+                : null
+        }
+        const controller = await mountApp(h(App))
+        const solvesBefore = layoutStats.solves
+
+        show()
+        await settle()
+
+        const boxes = findAll(controller.view, 'View')
+
+        expect(boxes.map((box) => box.layoutValues['NLSetPadding:NLTop'])).toEqual([
+            ['NLTop', 16, 'NLPoint'],
+            ['NLTop', 16, 'NLPoint'],
+        ])
+        // the commit that mounted them, and the one their anchor asked for
+        expect(layoutStats.solves).toBe(solvesBefore + 2)
+
+        UnistylesRuntime.updateTheme('light' as never, ((theme: Theme) => ({ ...theme, gap: 24 })) as never)
+        await microtasks()
+
+        expect(boxes[0]?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 24, 'NLPoint'])
+        expect(layoutStats.solves).toBe(solvesBefore + 3)
+    })
+
     it('keeps the defaults of TextInput when a style stops setting the height', async () => {
         const styles = create((theme: Theme) => ({ input: theme.bg === '#ffffff' ? { height: 80 } : {} }))
         const controller = await mountApp(h(TextInput, { style: styles.input }))

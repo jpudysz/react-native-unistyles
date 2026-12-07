@@ -10,13 +10,20 @@ import {
 } from 'react'
 
 import { setLayoutRequester } from '../core/engine'
-import { noop } from '../core/utils'
 
 // NitroUI lays the views out only at the end of a React commit that changed something. When Unistyles
 // moves or resizes a view without React, the anchor of each root renders again: a synchronous update
 // (useSyncExternalStore) whose insertion effect is the change that makes NitroUI lay the root out.
 
 let version = 0
+
+// Asked since the anchors last rendered: they render once for every request made until then, so the
+// views that mount out of date in one commit ask NitroUI for one layout pass.
+let pending = false
+
+const settled = () => {
+    pending = false
+}
 
 const anchors = new Set<() => void>()
 
@@ -31,6 +38,7 @@ const countAnchor = () => {
 
     return () => {
         mountedAnchors--
+        pending = false
     }
 }
 
@@ -39,6 +47,7 @@ const subscribe = (onChange: () => void) => {
 
     return () => {
         anchors.delete(onChange)
+        pending = false
     }
 }
 
@@ -47,7 +56,7 @@ const getVersion = () => version
 const LayoutAnchor = () => {
     const current = useSyncExternalStore(subscribe, getVersion, getVersion)
 
-    useInsertionEffect(noop, [current])
+    useInsertionEffect(settled, [current])
     useLayoutEffect(countAnchor, [])
 
     return null
@@ -58,6 +67,11 @@ setLayoutRequester(() => {
         return false
     }
 
+    if (pending) {
+        return true
+    }
+
+    pending = true
     version++
 
     for (const onChange of [...anchors]) {
@@ -71,6 +85,7 @@ setLayoutRequester(() => {
 export const resetLayoutAnchors = () => {
     anchors.clear()
     mountedAnchors = 0
+    pending = false
 }
 
 const withAnchor = (element: ReactElement) => createElement(Fragment, null, createElement(LayoutAnchor), element)
