@@ -117,15 +117,15 @@ contentContainerStyle|SafeAreaView|KeyboardAvoidingView|Pressable|Touchable
 style=\{\(\{\s*pressed
 ```
 
-Not caught by the compiler, search for them at the end as well. A StyleSheet can have any name, so list the names first:
+Not caught by the compiler, search for them at the end as well. A StyleSheet can have any name, and `StyleSheet` can be imported under another one (`import { StyleSheet as S }`), so list the names first. This finds every `.create(` call, check that each comes from `StyleSheet`:
 
 ```
-(\w+)\s*=\s*StyleSheet\.create
+(\w+)\s*=\s*\w+\s*\.\s*create\s*\(
 ```
 
-Then, for each name (here `sheet`), search for a spread of one of its styles, and for every `useVariants` call. A call whose result is not used does nothing, also after an `if` on the same line:
+Then, for each name (here `sheet`), search for a spread of one of its styles, also with brackets (`...sheet['card']`), and for every `useVariants` call. A call whose result is not used does nothing, also after an `if` on the same line:
 
 ```
-\.\.\.\s*sheet\.
-sheet\.useVariants\(
+\.\.\.\s*sheet\s*[.[]
+sheet\s*\.\s*useVariants\s*\(
 ```
