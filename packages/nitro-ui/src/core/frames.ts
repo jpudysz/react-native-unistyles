@@ -7,9 +7,10 @@ import type { RawStyle } from './resolve'
 import { epoch } from './changes'
 import { leaveLater, mount, setUserRef, Tracked, type UserRef } from './engine'
 import { type HostKind } from './host'
-import { flattenStyle, type Input, type Resolved, resolveInput } from './input'
+import { flattenStyle, type Input, type Layer, type Resolved, resolveInput } from './input'
 import { isHandle } from './sheet'
 import { type Scope } from './state'
+import { sameItems } from './utils'
 import { type Buckets, sameBuckets, shallowEqual } from './vocabulary'
 import { write } from './write'
 
@@ -22,10 +23,20 @@ export type HostFrame = {
     readonly resolved: Resolved
 }
 
-// The frames of `style={styles.card}`, the most common style, per kind of view. Every component given the
-// same style on a screen renders with the same frame, without resolving anything. A screen keeps its own
-// (Scope.frames): a StyleSheet lives as long as the app, so a cache on it would keep every closed screen.
+// The frames a screen keeps (Scope.frames), so a component given the same style on a screen renders with
+// the same frame, without resolving anything, and NitroUI calls no setter for it. They are found by the
+// layers of the style, one level per layer: a StyleSheet style by itself, a dynamic function by the style
+// it was called on, an inline object by INLINE. A screen keeps its own: a StyleSheet lives as long as the
+// app, so a cache on it would keep every closed screen.
 export type FrameSlot = { [kind in HostKind]?: HostFrame }
+
+type FrameNode = { slot: FrameSlot | undefined; next: FrameCache | undefined }
+
+export type FrameCache = WeakMap<object, FrameNode>
+
+// the keys of the layers that are not one StyleSheet style
+const INLINE = {}
+const NO_STYLE = {}
 
 const newFrame = (kind: HostKind, input: Input, scope: Scope): HostFrame => ({
     kind,
@@ -38,41 +49,85 @@ const newFrame = (kind: HostKind, input: Input, scope: Scope): HostFrame => ({
 const sameValues = (a: Buckets, b: Buckets) =>
     shallowEqual(a.layout, b.layout) && shallowEqual(a.style, b.style) && shallowEqual(a.text, b.text)
 
-const slotOf = (style: object, scope: Scope): FrameSlot => {
-    let slot = scope.frames.get(style)
+const nodeOf = (cache: FrameCache, key: object): FrameNode => {
+    let node = cache.get(key)
 
-    if (slot === undefined) {
-        slot = {}
-        scope.frames.set(style, slot)
+    if (node === undefined) {
+        node = { slot: undefined, next: undefined }
+        cache.set(key, node)
     }
 
-    return slot
+    return node
 }
 
-// Called while a View, Text or Image renders.
-export const frameFor = (
-    kind: HostKind,
-    style: unknown,
+const keyOfLayer = (layer: Layer): object | undefined => {
+    if (isHandle(layer)) {
+        return layer.base ?? layer
+    }
+
+    // a function given as a style is not cached
+    return typeof layer === 'object' ? INLINE : undefined
+}
+
+const slotOf = (layers: ReadonlyArray<Layer>, scope: Scope): FrameSlot | undefined => {
+    let node: FrameNode | undefined
+
+    if (layers.length === 0) {
+        node = nodeOf(scope.frames, NO_STYLE)
+    }
+
+    for (const layer of layers) {
+        const key = keyOfLayer(layer)
+
+        if (key === undefined) {
+            return undefined
+        }
+
+        node = nodeOf(node === undefined ? scope.frames : (node.next ??= new WeakMap()), key)
+    }
+
+    return ((node as FrameNode).slot ??= {})
+}
+
+// The levels of the cache already tell that both have the same StyleSheet styles at the same places.
+const sameLayer = (cached: Layer, layer: Layer) => {
+    if (cached === layer) {
+        return true
+    }
+
+    if (isHandle(layer)) {
+        return (
+            isHandle(cached) &&
+            cached.args !== undefined &&
+            layer.args !== undefined &&
+            sameItems(cached.args, layer.args)
+        )
+    }
+
+    return !isHandle(cached) && shallowEqual(cached as RawStyle, layer as RawStyle)
+}
+
+const sameInput = (
+    input: Input,
+    layers: ReadonlyArray<Layer>,
     layout: RawStyle | undefined,
     text: RawStyle | undefined,
-    scope: Scope,
-): HostFrame => {
-    if (layout !== undefined || text !== undefined || !isHandle(style) || style.args !== undefined) {
-        return newFrame(kind, { layers: flattenStyle(style), layout, text }, scope)
-    }
+) =>
+    input.layers.length === layers.length &&
+    shallowEqual(input.layout, layout) &&
+    shallowEqual(input.text, text) &&
+    layers.every((layer, index) => sameLayer(input.layers[index] as Layer, layer))
 
-    const slot = slotOf(style, scope)
-    const cached = slot[kind]
+const isPlain = (input: Input, style: object) =>
+    input.layers.length === 1 && input.layers[0] === style && input.layout === undefined && input.text === undefined
 
-    if (cached === undefined) {
-        return (slot[kind] = newFrame(kind, { layers: [style], layout: undefined, text: undefined }, scope))
-    }
-
+// The cached frame, unless a change since it was resolved made a difference to it.
+const refresh = (slot: FrameSlot, cached: HostFrame, scope: Scope): HostFrame => {
     if (cached.epoch === epoch) {
         return cached
     }
 
-    const resolved = resolveInput(kind, cached.input, scope)
+    const resolved = resolveInput(cached.kind, cached.input, scope)
 
     if (
         sameBuckets(resolved.buckets, cached.resolved.buckets) ||
@@ -84,7 +139,45 @@ export const frameFor = (
         return cached
     }
 
-    return (slot[kind] = { kind, input: cached.input, scope, epoch, resolved })
+    return (slot[cached.kind] = { kind: cached.kind, input: cached.input, scope, epoch, resolved })
+}
+
+// Called while a View, Text or Image renders.
+export const frameFor = (
+    kind: HostKind,
+    style: unknown,
+    layout: RawStyle | undefined,
+    text: RawStyle | undefined,
+    scope: Scope,
+): HostFrame => {
+    if (layout === undefined && text === undefined && isHandle(style) && style.args === undefined) {
+        // `style={styles.card}`, the most common style, without allocating anything
+        const slot = (nodeOf(scope.frames, style).slot ??= {})
+        const cached = slot[kind]
+
+        // the place is shared with `styles.card` given `layout`, and with `styles.card(1)` when it is a function
+        if (cached === undefined || !isPlain(cached.input, style)) {
+            return (slot[kind] = newFrame(kind, { layers: [style], layout: undefined, text: undefined }, scope))
+        }
+
+        return refresh(slot, cached, scope)
+    }
+
+    const layers = flattenStyle(style)
+    const slot = slotOf(layers, scope)
+
+    if (slot === undefined) {
+        return newFrame(kind, { layers, layout, text }, scope)
+    }
+
+    const cached = slot[kind]
+
+    // One frame per place in the cache: elements that share it with other values take turns.
+    if (cached === undefined || !sameInput(cached.input, layers, layout, text)) {
+        return (slot[kind] = newFrame(kind, { layers, layout, text }, scope))
+    }
+
+    return refresh(slot, cached, scope)
 }
 
 // A View, Text or Image of Unistyles. Only Unistyles writes its styles, so there is nothing to reconcile

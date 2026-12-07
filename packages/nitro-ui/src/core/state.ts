@@ -1,4 +1,4 @@
-import type { FrameSlot } from './frames'
+import type { FrameCache } from './frames'
 
 import { Dependency, type DependencyMask, recordDependency } from './dependencies'
 import { lazyProxy } from './utils'
@@ -49,8 +49,8 @@ export type Scope = {
     readonly key: string
     readonly scopedTheme: string | undefined
     readonly controller: ControllerState | undefined
-    // the frames of `style={styles.card}` on this screen (frames.ts), kept here so they go away with it
-    readonly frames: WeakMap<object, FrameSlot>
+    // the frames of the styles used on this screen (frames.ts), kept here so they go away with it
+    readonly frames: FrameCache
 }
 
 export const ZERO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -83,6 +83,8 @@ export const resetState = () => {
     state.controllers = new Set()
     state.screenSource = undefined
     scopedThemeScopes.clear()
+    // the change counter starts again, so frames resolved before must not be taken for current ones
+    ;(GLOBAL_SCOPE as { frames: FrameCache }).frames = new WeakMap()
     currentScope = GLOBAL_SCOPE
 }
 

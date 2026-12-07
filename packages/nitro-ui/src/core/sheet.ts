@@ -15,6 +15,8 @@ export type Handle = {
     readonly variants: Variants | undefined
     readonly variantsKey: string
     readonly args: ReadonlyArray<unknown> | undefined
+    // the style a dynamic function was called on: `styles.box` of `styles.box(1)`
+    readonly base: Handle | undefined
 }
 
 export const isHandle = (value: unknown): value is Handle =>
@@ -310,11 +312,13 @@ export class Sheet {
 
             if (handle === undefined) {
                 const fields = { sheet: this, key, variants, variantsKey }
+                const base = defineHandle(
+                    (...args: Array<unknown>) =>
+                        defineHandle({}, { sheet: this, key, variants, variantsKey, args, base }),
+                    { ...fields, args: undefined, base: undefined },
+                )
 
-                handle = defineHandle((...args: Array<unknown>) => defineHandle({}, { ...fields, args }), {
-                    ...fields,
-                    args: undefined,
-                })
+                handle = base
                 handles.set(key, handle)
             }
 

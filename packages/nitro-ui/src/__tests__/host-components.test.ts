@@ -2,6 +2,10 @@
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { Fragment, createElement as h, createRef, useLayoutEffect, useState } from 'react'
 
+import type { RawStyle } from '../core/resolve'
+
+import { frameFor, type HostFrame } from '../core/frames'
+import { GLOBAL_SCOPE } from '../core/state'
 import { Image, StyleSheet, Text, UnistylesRuntime, View } from '../index'
 import { FakeController, type FakeView, nativeStats, processColor, renderRoot } from './react/fake-renderer'
 import { layoutStats } from './react/preload'
@@ -246,5 +250,70 @@ describe('props NitroUI added in 0.4.0', () => {
         } finally {
             warn.mockRestore()
         }
+    })
+})
+
+describe('the frame a view renders with', () => {
+    const styles = () =>
+        create((theme: Theme) => ({
+            card: { padding: theme.gap, background: theme.bg },
+            active: { opacity: 0.5 },
+            sized: (size: number) => ({ width: size }),
+        }))
+
+    it('is the same for the same style, also given in a new array, a new inline object or a new call', () => {
+        const s = styles()
+        const twice = (style: () => unknown, layout?: () => RawStyle, text?: () => RawStyle) =>
+            [0, 1].map(() => frameFor('View', style(), layout?.(), text?.(), GLOBAL_SCOPE))
+
+        for (const [first, second] of [
+            twice(() => undefined),
+            twice(() => [s.card, false, s.active]),
+            twice(() => [s.card, { flex: 1 }]),
+            twice(() => ({ opacity: 1 })),
+            twice(() => s.sized(10)),
+            twice(() => [s.sized(10), s.active]),
+            twice(
+                () => s.card,
+                () => ({ flex: 1 }),
+            ),
+            twice(
+                () => s.card,
+                undefined,
+                () => ({ fontSize: 12 }),
+            ),
+        ]) {
+            expect(second).toBe(first as HostFrame)
+        }
+    })
+
+    it('is another one for other values, and never mixes up styles that share a place in the cache', () => {
+        const s = styles()
+        const frame = (style: unknown, layout?: RawStyle) => frameFor('View', style, layout, undefined, GLOBAL_SCOPE)
+        const plain = frame(s.card)
+        const withLayout = frame(s.card, { flex: 1 })
+        const called = frame(s.sized(10))
+
+        expect(frame(s.card)).not.toBe(withLayout)
+        expect(frame(s.card).resolved.buckets.layout).toEqual(plain.resolved.buckets.layout)
+        expect(frame(s.sized(20))).not.toBe(called)
+        expect(frame(s.sized(20)).resolved.buckets.layout).toEqual({ width: 20 })
+        expect(frame({ opacity: 1 })).not.toBe(frame({ opacity: 0.5 }))
+        expect(frame([s.card, { opacity: 0.5 }]).resolved.buckets.style).toMatchObject({ opacity: 0.5 })
+    })
+
+    it('follows a change it depends on, and stays the same for one it does not', () => {
+        const s = styles()
+        const frame = () => frameFor('View', [s.card, s.active], undefined, undefined, GLOBAL_SCOPE)
+        const light = frame()
+
+        UnistylesRuntime.updateTheme('dark', (theme: Theme) => ({ ...theme }) as never)
+
+        expect(frame()).toBe(light)
+
+        UnistylesRuntime.setTheme('dark' as never)
+
+        expect(frame()).not.toBe(light)
+        expect(frame().resolved.buckets.style).toMatchObject({ background: '#000000' })
     })
 })
