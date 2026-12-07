@@ -14,7 +14,7 @@ import Seo from '../../../../components/Seo.astro'
 >
 
 <Aside type="caution" title="Alpha">
-Unistyles for NitroUI is in alpha, and so is NitroUI itself. The minimum supported version of NitroUI is 0.4.0.
+Unistyles for NitroUI is in alpha, and so is NitroUI itself. It works with NitroUI 0.4.x.
 </Aside>
 
 [NitroUI](https://nitro-ui.com) is Margelo's React framework for native apps. Unistyles for NitroUI brings `StyleSheet.create` with themes, breakpoints, media queries and variants to it. When the theme, the screen size or the safe area changes, Unistyles updates the native views directly, without rendering your components again.
@@ -30,6 +30,7 @@ bun add unistyles
 Register your app with `registerApp` from `unistyles` instead of `nitro-ui-renderer`:
 
 ```ts title="src/index.tsx"
+import './unistyles'
 import { registerApp } from 'unistyles'
 import { App } from './App'
 
@@ -87,7 +88,7 @@ StyleSheet.configure({
 })
 ```
 
-Import this file once, at the top of your app.
+Import this file once, before anything renders: the first line of `src/index.tsx` above.
 
 ### Usage
 

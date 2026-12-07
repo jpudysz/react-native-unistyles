@@ -3,7 +3,7 @@
 `StyleSheet.create` with themes, breakpoints, media queries and variants for [NitroUI](https://nitro-ui.com).
 When a theme, the screen size or the safe area changes, Unistyles writes the new values straight to the native views. Your components are not rendered again.
 
-> Alpha. NitroUI itself is in alpha and changes often. The minimum supported version of NitroUI is 0.4.0.
+> Alpha. NitroUI itself is in alpha and changes often. It works with NitroUI 0.4.x.
 
 It is a separate package from `react-native-unistyles`: written in TypeScript only, with no C++ core, because NitroUI has no shadow tree to update.
 
@@ -19,6 +19,7 @@ Register the app with `registerApp` from `unistyles`, which is NitroUI's `regist
 
 ```ts
 // src/index.tsx
+import './unistyles'
 import { registerApp } from 'unistyles'
 import { App } from './App'
 
@@ -44,7 +45,7 @@ Without the plugin, everything works the same, only slower to render.
 
 ## Usage
 
-Configure once, before the first render:
+Configure once, before the first render, in the `src/unistyles.ts` that `src/index.tsx` imports first:
 
 ```ts
 // src/unistyles.ts
@@ -72,7 +73,6 @@ StyleSheet.configure({
 Import the components from `unistyles` instead of `nitro-ui-renderer` and pass styles to `style`:
 
 ```tsx
-import './unistyles'
 import { StyleSheet, Text, View } from 'unistyles'
 
 export function Card() {

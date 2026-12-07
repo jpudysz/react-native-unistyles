@@ -5,6 +5,10 @@
   "type": "module",
   "license": "MIT",
   "author": "Jacek Pudysz <jacekpudysz@gmail.com> (https://github.com/jpudysz)",
+  "homepage": "https://unistyl.es/v3/other/nitro-ui",
+  "bugs": {
+    "url": "https://github.com/jpudysz/react-native-unistyles/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jpudysz/react-native-unistyles.git",

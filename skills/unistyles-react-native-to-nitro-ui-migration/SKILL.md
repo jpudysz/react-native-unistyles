@@ -34,7 +34,7 @@ Start in `compat` so existing StyleSheets keep working, fix what the compiler re
 
 ## Prerequisites
 
-- A NitroUI app to migrate into (NitroUI 0.4.0 or newer, React 19). If there is none yet, create it with `bunx create-nitro-ui@latest <Name>` or follow NitroUI's migration skill first.
+- A NitroUI app to migrate into (NitroUI 0.4.x, React 19). If there is none yet, create it with `bunx create-nitro-ui@latest <Name>` or follow NitroUI's migration skill first.
 - The source app on `react-native-unistyles` v3. For v2, run the `unistyles-v2-to-v3-migration` skill first.
 
 ## Workflow
