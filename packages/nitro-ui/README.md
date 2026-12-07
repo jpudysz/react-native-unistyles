@@ -1,3 +1,10 @@
+[<img alt="Unistyles" src="../../assets/unistyles-banner.jpg">](https://unistyl.es/v3/other/nitro-ui)
+
+[![npm version](https://img.shields.io/npm/v/unistyles?style=for-the-badge)](https://www.npmjs.com/package/unistyles)
+[![npm downloads](https://img.shields.io/npm/dm/unistyles?style=for-the-badge)](https://www.npmjs.com/package/unistyles)
+[![npm downloads](https://img.shields.io/npm/dt/unistyles?style=for-the-badge)](https://www.npmjs.com/package/unistyles)
+[![License: MIT](https://img.shields.io/badge/License-MIT-44CD11.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
+
 # Unistyles for NitroUI
 
 `StyleSheet.create` with themes, breakpoints, media queries and variants for [NitroUI](https://nitro-ui.com).
