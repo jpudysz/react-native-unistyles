@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { createElement as h, createRef, useState } from 'react'
 
-import { StyleSheet, Text, UnistylesRuntime, View } from '../index'
+import { Image, StyleSheet, Text, UnistylesRuntime, View } from '../index'
 import { FakeController, type FakeView, nativeStats, processColor, renderRoot } from './react/fake-renderer'
 import { layoutStats } from './react/preload'
 import { findAll, mountApp, resetAll, settle } from './react/util'
@@ -174,6 +174,45 @@ describe('laying the views out again', () => {
                 'NLPoint',
             ])
             expect(warn.mock.calls.join()).toContain('registerApp from unistyles')
+        } finally {
+            warn.mockRestore()
+        }
+    })
+})
+
+describe('props NitroUI added in 0.4.0', () => {
+    it('creates the label with the iOS renderer of the Text', async () => {
+        const controller = await mountApp(
+            h(
+                View,
+                null,
+                h(Text, { iosRenderer: 'core-text', numberOfLines: 1 } as never, 'one line'),
+                h(Text, null, 'two'),
+            ),
+        )
+        const [single, wrapping] = findAll(controller.view, 'Text') as Array<FakeView & { iosRenderer: string }>
+
+        expect(single?.iosRenderer).toBe('core-text')
+        expect(wrapping?.iosRenderer).toBe('label')
+    })
+
+    it('passes androidEnableHardwareBitmap to the image view', async () => {
+        const controller = await mountApp(h(Image, { androidEnableHardwareBitmap: true } as never))
+
+        expect(findAll(controller.view, 'Image')[0]?.state.androidEnableHardwareBitmap).toBe(true)
+    })
+
+    it('takes androidBoxShadowRenderer as a style', async () => {
+        const styles = create(() => ({
+            box: { boxShadow: [{ offsetX: 0, offsetY: 2, color: 'black' }], androidBoxShadowRenderer: 'renderEffect' },
+        }))
+        const warn = spyOn(console, 'warn').mockImplementation(() => {})
+
+        try {
+            const controller = await mountApp(h(View, { style: styles.box }))
+
+            expect(findAll(controller.view, 'View')[0]?.state.renderEffectOnAndroid).toBe(true)
+            expect(warn).not.toHaveBeenCalled()
         } finally {
             warn.mockRestore()
         }

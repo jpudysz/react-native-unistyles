@@ -15,7 +15,7 @@ type Shadow = { color: ColorValue; [option: string]: unknown }
 
 type ContainerView = NativeView & {
     setBackgroundGradient(gradient: object): void
-    setBoxShadows(shadows: Array<object>): void
+    setBoxShadows(shadows: Array<object>, renderEffectOnAndroid?: boolean): void
 }
 
 type ImageView = NativeView & {
@@ -37,7 +37,11 @@ const isGradient = (value: unknown): value is Gradient =>
 
 // The properties NitroUI's shared `style` setter doesn't know: they belong to one kind of view.
 const isSpecial = (key: string, value: unknown) =>
-    key === 'boxShadow' || key === 'tintColor' || key === 'filter' || (key === 'background' && isGradient(value))
+    key === 'boxShadow' ||
+    key === 'androidBoxShadowRenderer' ||
+    key === 'tintColor' ||
+    key === 'filter' ||
+    (key === 'background' && isGradient(value))
 
 const hasSpecial = (style: RawStyle | undefined) => {
     for (const key in style) {
@@ -99,8 +103,15 @@ const applyContainerStyle = (view: ContainerView, next: RawStyle | undefined, pr
         view.setBackgroundColor(undefined)
     }
 
-    if (!sameValue(next?.boxShadow, previous?.boxShadow)) {
-        view.setBoxShadows(((next?.boxShadow as Array<Shadow> | undefined) ?? []).map(toBoxShadow))
+    const shadows = next?.boxShadow as Array<Shadow> | undefined
+    const renderer = next?.androidBoxShadowRenderer
+
+    // the renderer is sent with the shadows, so a view without shadows has nothing to send
+    if (
+        (shadows !== undefined || previous?.boxShadow !== undefined) &&
+        (renderer !== previous?.androidBoxShadowRenderer || !sameValue(shadows, previous?.boxShadow))
+    ) {
+        view.setBoxShadows((shadows ?? []).map(toBoxShadow), renderer === 'renderEffect')
     }
 }
 

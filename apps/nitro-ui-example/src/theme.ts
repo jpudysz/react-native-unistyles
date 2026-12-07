@@ -3,10 +3,7 @@ import { UnistylesRuntime } from 'unistyles'
 
 // The native tab bar and navigation bar are drawn by the system and follow its color scheme.
 function setSystemScheme(scheme: 'light' | 'dark' | 'auto') {
-  // On Android, changing the color scheme recreates the Activity and NitroUI rebuilds its tab bar, which
-  // shows as a jump. Deferring the call to the next task works around it.
-  // TODO: call it directly once https://github.com/margelo/nitro-ui/pull/981 is merged and released.
-  setTimeout(() => Appearance.setColorScheme(scheme), 0)
+  Appearance.setColorScheme(scheme)
 }
 
 export function toggleTheme() {

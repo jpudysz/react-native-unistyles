@@ -70,8 +70,9 @@ export class FakeView {
         count('setBackgroundGradient')
     }
 
-    setBoxShadows(shadows: Array<object>) {
+    setBoxShadows(shadows: Array<object>, renderEffectOnAndroid?: boolean) {
         this.state.boxShadows = shadows
+        this.state.renderEffectOnAndroid = renderEffectOnAndroid
         count('setBoxShadows')
     }
 
@@ -237,24 +238,16 @@ export const Application = {
 }
 
 export class Label {
-    constructor() {
-        return new FakeView('Text')
+    constructor(iosRenderer?: string) {
+        // set by the constructor, so it isn't a recorded write
+        return Object.defineProperty(new FakeView('Text'), 'iosRenderer', { value: iosRenderer ?? 'label' })
     }
 }
 
-// Nitro installs this global before any JavaScript runs
-scope.NitroModulesProxy = {
-    getHybridClass: (name: string) => {
-        if (name !== 'renderer.ImageView') {
-            throw new Error(`no hybrid class ${name} in tests`)
-        }
-
-        return class {
-            constructor() {
-                return new FakeView('Image')
-            }
-        }
-    },
+export class ImageView {
+    constructor() {
+        return new FakeView('Image')
+    }
 }
 
 // the real one creates a native window, tests mount with renderRoot

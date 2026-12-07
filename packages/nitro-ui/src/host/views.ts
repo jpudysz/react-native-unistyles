@@ -1,5 +1,5 @@
 import { Application, registerView, viewPropsSetters } from 'nitro-ui-renderer'
-import { Label } from 'nitro-ui-renderer/hybrids'
+import { ImageView, Label } from 'nitro-ui-renderer/hybrids'
 
 import { commitHost, type HostFrame } from '../core/frames'
 
@@ -9,7 +9,7 @@ import { commitHost, type HostFrame } from '../core/frames'
 
 type Setters = Record<string, (view: any, value: any, previous?: any) => void>
 
-const register = registerView as unknown as (type: string, factory: () => unknown, setters: object) => string
+const register = registerView as unknown as (type: string, factory: (props: any) => unknown, setters: object) => string
 
 const withUni = (setters: Setters): object =>
     Object.assign(Object.create(viewPropsSetters) as object, setters, {
@@ -22,7 +22,8 @@ export const VIEW_TYPE = register('UnistylesView', () => Application.createView(
 // The rest is what NitroUI's Text does (components/Text.tsx), typography excepted, Unistyles writes it.
 export const TEXT_TYPE = register(
     'UnistylesText',
-    () => new Label(),
+    // the iOS renderer is picked when the label is created
+    (props) => new Label(props.iosRenderer),
     withUni({
         text: (view, value) => {
             view.text = Array.isArray(value) ? value.join('') : typeof value === 'number' ? String(value) : value
@@ -33,6 +34,14 @@ export const TEXT_TYPE = register(
         ellipsizeMode: (view, value) => {
             view.ellipsizeMode = value ?? 'tail'
         },
+        iosRenderer: (view, value) => {
+            if (__DEV__ && (value ?? 'label') !== view.iosRenderer) {
+                throw new Error(
+                    `Text cannot change iosRenderer from "${view.iosRenderer}" to "${value ?? 'label'}" after it mounts. ` +
+                        'Give the Text a different key to create it again with the new renderer.',
+                )
+            }
+        },
         gestureRecognizers: (view, value) => {
             // a label takes touches only when it is asked to
             view.isUserInteractionEnabled = value !== undefined && value !== null
@@ -41,22 +50,10 @@ export const TEXT_TYPE = register(
     }),
 )
 
-// NitroUI does not export its image view, so it is taken from Nitro, which installs it before any
-// JavaScript runs. The name is the one NitroUI's generated code uses (ImageView.cjs).
-let ImageView: (new () => unknown) | undefined
-
-const createImageView = () => {
-    ImageView ??= (
-        globalThis as unknown as { NitroModulesProxy: { getHybridClass(name: string): new () => unknown } }
-    ).NitroModulesProxy.getHybridClass('renderer.ImageView')
-
-    return new ImageView()
-}
-
 // the props of NitroUI's Image (components/Image/Image.tsx)
 export const IMAGE_TYPE = register(
     'UnistylesImage',
-    createImageView,
+    () => new ImageView(),
     withUni({
         image: (view, value) => {
             view.image = value
@@ -69,6 +66,9 @@ export const IMAGE_TYPE = register(
         },
         resizeMode: (view, value) => {
             view.resizeMode = value
+        },
+        androidEnableHardwareBitmap: (view, value) => {
+            view.androidEnableHardwareBitmap = value
         },
     }),
 )

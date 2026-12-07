@@ -21,10 +21,5 @@
   "packageManager": "bun@1.3.2",
   "engines": {
     "node": ">= 20.18.0"
-  },
-  "patchedDependencies": {
-    "nitro-ui-bundler@0.3.0": "patches/nitro-ui-bundler@0.3.0.patch",
-    "nitro-ui-cli@0.3.0": "patches/nitro-ui-cli@0.3.0.patch",
-    "nitro-ui-harness@0.3.0": "patches/nitro-ui-harness@0.3.0.patch"
   }
 }

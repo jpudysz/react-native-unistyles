@@ -56,6 +56,12 @@ const cases: Array<[string, Kind, Style, Style]> = [
         { boxShadow: [{ offsetX: 1, offsetY: 4, blurRadius: 8, spreadDistance: 1, color: 'red', inset: true }] },
     ],
     [
+        'a shadow drawn with the previous Android renderer',
+        'View',
+        { boxShadow: [{ offsetX: 0, offsetY: 2, color: 'black' }] },
+        { boxShadow: [{ offsetX: 0, offsetY: 2, color: 'black' }], androidBoxShadowRenderer: 'renderEffect' },
+    ],
+    [
         'a shadow that goes away',
         'View',
         { boxShadow: [{ offsetX: 0, offsetY: 2, color: 'black' }] },

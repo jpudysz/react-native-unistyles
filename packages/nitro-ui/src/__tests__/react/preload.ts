@@ -92,3 +92,5 @@ const factory = () => require('./fake-renderer.ts')
 mock.module('nitro-ui-renderer', factory)
 mock.module(require.resolve('nitro-ui-renderer'), factory)
 mock.module('nitro-ui-renderer/hybrids', factory)
+// NitroUI's renderer reads the platform for its iOS-only development hints, which these tests leave out
+mock.module('nitro-ui-core', () => ({ Platform: { OS: 'android' } }))

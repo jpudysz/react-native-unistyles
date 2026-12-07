@@ -82,7 +82,7 @@ Everything else already has NitroUI's name.
 `unistyles` routes a property by its name. This matters when something is ignored:
 
 - **Layout** (goes to NitroUI's `layout` prop): flex, sizes, margins, paddings, gaps, position and offsets, `overflow`, `borderWidth`, `aspectRatio`.
-- **Appearance** (goes to NitroUI's `style` prop): `background`, `borderColor`, `opacity`, `cornerRadius`, `maskedCorners`, `cornerCurve`, translate/scale/rotate. On `View` also a gradient `background` and `boxShadow`. On `Image` also `tintColor` and `filter`.
+- **Appearance** (goes to NitroUI's `style` prop): `background`, `borderColor`, `opacity`, `cornerRadius`, `maskedCorners`, `cornerCurve`, translate/scale/rotate. On `View` also a gradient `background`, `boxShadow` and `androidBoxShadowRenderer`. On `Image` also `tintColor` and `filter`.
 - **Text** (goes to the props of `Text`): `color`, `fontSize`, `fontWeight`, `font`, `textAlign`, `lineHeight`. These work on `Text` only.
 
 A text property on a `View`, a gradient on a `Text` or a `boxShadow` on an `Image` is ignored with a development warning.
