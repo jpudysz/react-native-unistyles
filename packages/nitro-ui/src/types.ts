@@ -180,9 +180,14 @@ type ValidatedBreakpoints<Value, Property extends keyof StyleValues> = [keyof Va
     ? never
     : {
           [Key in keyof Value]: Key extends BreakpointsOrMediaQueries
-              ? Value[Key] extends string | number | boolean | undefined | ReadonlyArray<unknown>
+              ? Value[Key] extends string | number | boolean | undefined
                   ? StyleValue<Property>
-                  : ValidatedObject<Value[Key], ObjectValue<Property>>
+                  : Value[Key] extends ReadonlyArray<unknown>
+                    ? // shadows, filters and transforms are checked item by item, as without a breakpoint
+                      [ItemOf<StyleValue<Property>>] extends [never]
+                        ? StyleValue<Property>
+                        : ValidatedArray<Value[Key], Property>
+                    : ValidatedObject<Value[Key], ObjectValue<Property>>
               : never
       }
 

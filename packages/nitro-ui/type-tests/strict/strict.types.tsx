@@ -213,6 +213,8 @@ StyleSheet.create((theme) => ({ box: { padding: theme.gap(1), background: {} } }
 StyleSheet.create({ box: { background: { type: 'linear-gradient', colors: ['red', 'blue'], angle: 45 } } })
 // @ts-expect-error a key a shadow does not have
 StyleSheet.create({ box: { boxShadow: [{ offsetX: 0, offsetY: 1, color: 'black', blurRadios: 3 }] } })
+// @ts-expect-error a key a shadow does not have, under a breakpoint
+StyleSheet.create({ box: { boxShadow: { md: [{ offsetX: 0, offsetY: 1, color: 'black', blurRadios: 3 }] } } })
 // @ts-expect-error a corner that does not exist
 StyleSheet.create((theme) => ({ box: { padding: theme.gap(1), maskedCorners: ['topLeft', 'middle'] } }))
 // Mistakes inside a compound variant are reported on the property by TypeScript 5 and 6, and on the whole
@@ -304,6 +306,14 @@ export const Card = createUnistylesComponent(NitroView, 'View', { base: { paddin
 export const Input = createUnistylesComponent(NitroTextInput, 'Other', {
     base: (props) => (props.multiline === true ? { height: 120 } : undefined),
 })
+// a component whose props are a union keeps the props of each member
+const Badge = (_: ({ kind: 'title'; title: string } | { kind: 'count'; count: number }) & { style?: unknown }) => null
+const StyledBadge = createUnistylesComponent(Badge, 'Other')
+
+export const badges = [<StyledBadge kind="title" title="New" />, <StyledBadge kind="count" count={3} />]
+// @ts-expect-error a member's own prop is still required
+export const badgeWithoutTitle = <StyledBadge kind="title" />
+
 // @ts-expect-error a kind of view Unistyles doesn't have
 createUnistylesComponent(NitroView, 'Any')
 // @ts-expect-error React Native name in the base styles

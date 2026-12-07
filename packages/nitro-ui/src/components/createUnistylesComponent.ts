@@ -16,8 +16,14 @@ import { nameOf } from '../core/utils'
 import { useUnistylesProps, useUnistylesPropsWithEffect } from '../hooks/useUnistylesProps'
 import { type AnyProps, splitProps } from './props'
 
+// Omit for every member of a union of props, which keeps the props of each member
+type OmitEach<Props, Key extends PropertyKey> = Props extends unknown ? Omit<Props, Key> : never
+
 /** The props of a NitroUI component, with `style` taking Unistyles styles. */
-export type UnistylesProps<Component extends JSXElementConstructor<any>> = Omit<ComponentProps<Component>, 'style'> & {
+export type UnistylesProps<Component extends JSXElementConstructor<any>> = OmitEach<
+    ComponentProps<Component>,
+    'style'
+> & {
     /**
      * Styles from `StyleSheet.create`, inline styles, or an array of both.
      * Layout, appearance and text properties go in the same object, Unistyles routes them.
