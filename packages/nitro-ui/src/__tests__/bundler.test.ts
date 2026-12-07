@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement as h } from 'react'
+import { RolldownMagicString, type RolldownLog, build } from 'rolldown'
 import { parseAst } from 'rolldown/parseAst'
 
 import unistylesBundlerPlugin from '../bundler'
@@ -13,8 +14,11 @@ import { findAll, mountApp, resetAll, settle } from './react/util'
 
 const OPTIONS = { rootModule: '/unistyles/root.ts', compiledModule: '/unistyles/compiled.ts', inline: true }
 
-const compile = (code: string, options = OPTIONS) =>
-    transformModule(code, parseAst(code, { lang: 'tsx' }) as unknown as Node, options)?.toString()
+// what the plugin does with the RolldownMagicString Rolldown passes to it
+const transform = (code: string, options = OPTIONS) =>
+    transformModule(code, new RolldownMagicString(code), parseAst(code, { lang: 'tsx' }) as unknown as Node, options)
+
+const compile = (code: string, options = OPTIONS) => transform(code, options)?.toString()
 
 // the output must parse, and is returned without the import the plugin adds
 const body = (code: string) => {
@@ -163,7 +167,7 @@ describe('the props of a compiled element', () => {
 
     it('keep the source map of the expressions they had', () => {
         const code = `${IMPORTS}export const A = ({ title }) => (\n    <Text fontSize={20} style={s.title(1)}>\n        {title.trim()}\n    </Text>\n)`
-        const output = transformModule(code, parseAst(code, { lang: 'tsx' }) as unknown as Node, OPTIONS)
+        const output = transform(code)
         const generated = output?.toString() ?? ''
         const map = output?.generateDecodedMap({ hires: true }).mappings ?? []
         const original = (needle: string) => {
@@ -343,27 +347,64 @@ describe('the module around them', () => {
 })
 
 describe('the plugin', () => {
+    const parse = (code: string, { lang }: { lang: string }) => parseAst(code, { lang: lang as 'tsx' })
+    const meta = (code: string) => ({ moduleType: 'tsx', magicString: new RolldownMagicString(code) })
+
     it('skips Unistyles itself and NitroUI', () => {
         const plugin = unistylesBundlerPlugin(undefined)
-        const parse = (code: string, { lang }: { lang: string }) => parseAst(code, { lang: lang as 'tsx' })
         const code = `${IMPORTS}export const A = () => <View />`
-        const run = (id: string) => plugin.transform.handler.call({ parse }, code, id, { moduleType: 'tsx' })
+        const run = (id: string) => plugin.transform.handler.call({ parse }, code, id, meta(code))
 
         expect(run(join(import.meta.dir, '..', 'components', 'host.ts'))).toBeNull()
         expect(run('/app/node_modules/nitro-ui-renderer/src/index.ts')).toBeNull()
-        expect(run('/app/src/App.tsx')?.code).toContain('<__UnistylesView')
-        expect(run('/app/src/App.tsx')?.map.mappings.length).toBeGreaterThan(0)
+        expect(run('/app/src/App.tsx')?.code.toString()).toContain('<__UnistylesView')
+    })
+
+    it('returns the RolldownMagicString it was given, so Rolldown builds the source map', () => {
+        const plugin = unistylesBundlerPlugin(undefined)
+        const code = `${IMPORTS}export const A = () => <View />`
+        const given = meta(code)
+        const result = plugin.transform.handler.call({ parse }, code, '/app/src/App.tsx', given)
+
+        expect(result?.code).toBe(given.magicString)
+        expect(result).not.toHaveProperty('map')
     })
 
     it("leaves a module it can't parse to the bundler, which reports the error", () => {
         const plugin = unistylesBundlerPlugin(undefined)
-        const parse = (code: string, { lang }: { lang: string }) => parseAst(code, { lang: lang as 'tsx' })
+        const code = `${IMPORTS}export const A = () => <View`
 
-        expect(
-            plugin.transform.handler.call({ parse }, `${IMPORTS}export const A = () => <View`, '/app/A.tsx', {
-                moduleType: 'tsx',
-            }),
-        ).toBeNull()
+        expect(plugin.transform.handler.call({ parse }, code, '/app/A.tsx', meta(code))).toBeNull()
+    })
+
+    it('runs in a Rolldown build, which takes its code and source map', async () => {
+        const entry = '/app/src/App.tsx'
+        const code = `${IMPORTS}export const A = ({ title }) => (\n    <View style={s.card}>\n        <Text>{title}</Text>\n    </View>\n)`
+        const logs: Array<RolldownLog> = []
+        const { output } = await build({
+            input: entry,
+            external: (id) => id !== entry,
+            plugins: [
+                {
+                    name: 'entry',
+                    resolveId: (id) => (id === entry ? id : null),
+                    load: (id) => (id === entry ? { code, moduleType: 'tsx' } : null),
+                },
+                unistylesBundlerPlugin(undefined),
+            ],
+            onLog: (_level, log) => {
+                logs.push(log)
+            },
+            output: { sourcemap: true },
+            write: false,
+        })
+        const [chunk] = output
+
+        // Rolldown compiled the JSX the plugin wrote, with the names compiled.ts exports
+        expect(chunk.code).toContain('jsx(VIEW_TYPE, {\n\t\tuni: frameFor("View", s.card')
+        expect(chunk.code).toContain('jsx(TEXT_TYPE, {')
+        expect(chunk.map?.sourcesContent).toEqual([code])
+        expect(logs.map((log) => log.code)).not.toContain('SOURCEMAP_BROKEN')
     })
 })
 
@@ -434,7 +475,7 @@ export function Screen({ count }) {
     afterAll(() => rmSync(directory, { recursive: true, force: true }))
 
     it('renders and updates the same views as the components', async () => {
-        const compiled = transformModule(source, parseAst(source, { lang: 'tsx' }) as unknown as Node, {
+        const compiled = transform(source, {
             ...OPTIONS,
             compiledModule: join(import.meta.dir, '..', 'compiled.ts'),
         })?.toString()
@@ -481,7 +522,7 @@ export function Screen() {
     )
 }
 `
-        const compiled = transformModule(branches, parseAst(branches, { lang: 'tsx' }) as unknown as Node, {
+        const compiled = transform(branches, {
             ...OPTIONS,
             compiledModule: join(import.meta.dir, '..', 'compiled.ts'),
         })?.toString() as string

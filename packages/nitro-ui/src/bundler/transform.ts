@@ -1,4 +1,4 @@
-import MagicString from 'magic-string'
+import type { RolldownMagicString } from 'rolldown'
 
 import { isTextProp } from '../core/typography'
 import {
@@ -67,8 +67,14 @@ const REDIRECTED_LOCAL: Record<string, string> = {
     renderRoot: '__unistylesRenderRoot',
 }
 
-export const transformModule = (code: string, program: Node, options: TransformOptions) => {
-    const output = new MagicString(code)
+// `output` is the RolldownMagicString of `code` that Rolldown passes to the transform hook. Edits go into it,
+// and it is returned only when something changed.
+export const transformModule = (
+    code: string,
+    output: RolldownMagicString,
+    program: Node,
+    options: TransformOptions,
+): RolldownMagicString | undefined => {
     const redirected = redirectImports(code, output, program, options.rootModule)
     const compiled = options.inline && compileComponents(code, output, program, options.compiledModule)
 
@@ -125,7 +131,7 @@ const exportedNames = (program: Node) => {
     return names
 }
 
-const redirectImports = (code: string, output: MagicString, program: Node, rootModule: string) => {
+const redirectImports = (code: string, output: RolldownMagicString, program: Node, rootModule: string) => {
     let changed = false
     let reexported = false
 
@@ -162,7 +168,13 @@ const redirectImports = (code: string, output: MagicString, program: Node, rootM
 }
 
 // `import * as NitroUI from 'nitro-ui-renderer'`: `NitroUI.registerApp` becomes Unistyles' own.
-const redirectNamespace = (code: string, output: MagicString, program: Node, statement: Node, rootModule: string) => {
+const redirectNamespace = (
+    code: string,
+    output: RolldownMagicString,
+    program: Node,
+    statement: Node,
+    rootModule: string,
+) => {
     const namespace = statement.specifiers.find((specifier: Node) => specifier.type === 'ImportNamespaceSpecifier')
 
     if (namespace === undefined) {
@@ -198,7 +210,7 @@ const redirectNamespace = (code: string, output: MagicString, program: Node, sta
 }
 
 // `export { registerApp } from 'nitro-ui-renderer'` exports Unistyles' own.
-const redirectReexport = (code: string, output: MagicString, statement: Node, rootModule: string) => {
+const redirectReexport = (code: string, output: RolldownMagicString, statement: Node, rootModule: string) => {
     const nameOf = (node: Node): string => (node.type === 'Identifier' ? node.name : node.value)
     const isRedirected = (specifier: Node) => specifier.exportKind !== 'type' && REDIRECTED.has(nameOf(specifier.local))
     const redirected: Array<Node> = statement.specifiers.filter(isRedirected)
@@ -221,7 +233,7 @@ const redirectReexport = (code: string, output: MagicString, statement: Node, ro
 }
 
 // `import { registerApp, View } from 'nitro-ui-renderer'` becomes two imports, one of them Unistyles'.
-const redirectImport = (code: string, output: MagicString, statement: Node, rootModule: string) => {
+const redirectImport = (code: string, output: RolldownMagicString, statement: Node, rootModule: string) => {
     const isRedirected = (specifier: Node) => REDIRECTED.has(importedValueName(specifier) ?? '')
     const redirected: Array<Node> = statement.specifiers.filter(isRedirected)
 
@@ -299,7 +311,7 @@ const compiledImport = (compiledModule: string) => {
     return `import { ${specifiers.join(', ')} } from ${JSON.stringify(compiledModule)};\n`
 }
 
-const compileComponents = (code: string, output: MagicString, program: Node, compiledModule: string) => {
+const compileComponents = (code: string, output: RolldownMagicString, program: Node, compiledModule: string) => {
     const hosts = importedHosts(program)
     const components = hosts.size > 0 ? findComponents(program, hosts) : []
 
@@ -703,7 +715,7 @@ const isFastAttribute = (attribute: Node, kind: Kind) => {
 }
 
 // The hook goes first in the component, so it runs on every render whatever the component returns.
-const injectScope = (code: string, output: MagicString, fn: Node) => {
+const injectScope = (code: string, output: RolldownMagicString, fn: Node) => {
     const declaration = `const ${SCOPE} = ${USE_SCOPE}();`
     const body = fn.body
 
@@ -769,7 +781,7 @@ const valueParts = (code: string, attribute: Node): Array<Part> => {
 }
 
 // `ref={r}` becomes `ref={refFor((r))}` where it is.
-const compileRef = (code: string, output: MagicString, ref: Node) => {
+const compileRef = (code: string, output: RolldownMagicString, ref: Node) => {
     const expression = ref.value?.type === 'JSXExpressionContainer' ? ref.value.expression : undefined
 
     if (expression === undefined || expression.type === 'JSXEmptyExpression') {
@@ -783,7 +795,7 @@ const compileRef = (code: string, output: MagicString, ref: Node) => {
 }
 
 // Removes an attribute, apart from the expression in it, which valueParts moves.
-const removeAttribute = (output: MagicString, attribute: Node) => {
+const removeAttribute = (output: RolldownMagicString, attribute: Node) => {
     const expression = attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : undefined
 
     if (expression === undefined || expression.type === 'JSXEmptyExpression') {
@@ -798,7 +810,7 @@ const removeAttribute = (output: MagicString, attribute: Node) => {
 
 // Writes the parts at `index`. Text goes with the expression after it, or before it for the last one,
 // so it moves with them.
-const writeParts = (output: MagicString, index: number, parts: Array<Part>) => {
+const writeParts = (output: RolldownMagicString, index: number, parts: Array<Part>) => {
     let text = ''
     let previous: Node | undefined
 
@@ -829,7 +841,7 @@ const writeParts = (output: MagicString, index: number, parts: Array<Part>) => {
     }
 }
 
-const compileElement = (code: string, output: MagicString, { element, kind }: Planned) => {
+const compileElement = (code: string, output: RolldownMagicString, { element, kind }: Planned) => {
     const opening = element.openingElement
     const framed = opening.attributes.filter((attribute: Node) => isFramed(attribute, kind))
     const valueOf = (name: string): Array<Part> => {
@@ -883,7 +895,7 @@ const compileElement = (code: string, output: MagicString, { element, kind }: Pl
 }
 
 // The children of a Text become its `text` prop, in place, and the element closes itself.
-const compileTextChildren = (code: string, output: MagicString, element: Node) => {
+const compileTextChildren = (code: string, output: RolldownMagicString, element: Node) => {
     const opening = element.openingElement
 
     if (opening.selfClosing) {
@@ -926,7 +938,7 @@ const attributeName = (attribute: Node) =>
 // `<View {...props} style={s.a}>` becomes `<__UnistylesView {...__unistylesHostProps("View", { ...props,
 // "style": (s.a), }, scope)}>`: what Unistyles' own View does with its props, in place. Only the edges
 // of each prop change, so the plugin can still compile what is inside of them.
-const compileThroughHostProps = (code: string, output: MagicString, { element, kind }: Planned) => {
+const compileThroughHostProps = (code: string, output: RolldownMagicString, { element, kind }: Planned) => {
     const opening = element.openingElement
     const key = keyOf(element)
     let head = HOST_TYPE[kind]

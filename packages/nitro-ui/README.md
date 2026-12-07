@@ -33,7 +33,7 @@ import { App } from './App'
 registerApp(App)
 ```
 
-Then add the bundler plugin to `app.json`. It needs a NitroUI CLI that reads `bundler.plugins` (0.4.0):
+Then add the bundler plugin to `app.json`. It needs a NitroUI CLI that reads `bundler.plugins` (0.4.0), and edits modules with the Rolldown that NitroUI bundles with, so it adds no dependencies of its own:
 
 ```json
 {
