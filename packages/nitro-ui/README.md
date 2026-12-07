@@ -117,7 +117,8 @@ Turn `compat` on in the configuration and in the types:
 
 ```ts
 StyleSheet.configure({
-  settings: { mode: 'compat' },
+  themes: { light: lightTheme, dark: darkTheme },
+  settings: { adaptiveThemes: true, mode: 'compat' },
 })
 
 declare module 'unistyles' {

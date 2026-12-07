@@ -27,10 +27,6 @@
       "types": "./src/bundler/index.ts",
       "default": "./src/bundler/index.ts"
     },
-    "./compiled": {
-      "types": "./src/compiled.ts",
-      "default": "./src/compiled.ts"
-    },
     "./package.json": "./package.json"
   },
   "files": [

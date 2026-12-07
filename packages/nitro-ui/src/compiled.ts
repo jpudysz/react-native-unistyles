@@ -1,5 +1,5 @@
-// What the bundler plugin compiles `<View>`, `<Text>` and `<Image>` to. Not meant to be imported by hand:
-// its names and arguments change with the plugin.
+// What the bundler plugin compiles `<View>`, `<Text>` and `<Image>` to. Not part of the public API: the
+// plugin imports it by its path, and its names and arguments change with the plugin.
 
 import type { RawStyle } from './core/resolve'
 

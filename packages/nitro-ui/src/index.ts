@@ -7,7 +7,7 @@ setHost(nitroHost)
 setPlatform(nitroPlatform)
 
 export { StyleSheet } from './core/stylesheet'
-export { UnistylesRuntime, type UnistylesConfig } from './core/runtime'
+export { UnistylesRuntime, type UnistylesConfig, type UnistylesSettingsConfig } from './core/runtime'
 export { mq } from './core/mq'
 export { useUnistyles } from './hooks/useUnistyles'
 export {
@@ -23,10 +23,10 @@ export {
 } from './components'
 export {
     createUnistylesComponent,
+    type UnistylesComponentKind,
     type UnistylesComponentOptions,
     type UnistylesProps,
 } from './components/createUnistylesComponent'
-export type { HostKind } from './core/host'
 export { withUnistyles } from './components/withUnistyles'
 export { registerApp, renderRoot } from './components/root'
 export { ScopedTheme } from './components/ScopedTheme'

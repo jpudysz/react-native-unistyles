@@ -10,7 +10,7 @@ import {
 import type { Instance } from '../core/engine'
 import type { HostKind } from '../core/host'
 import type { RawStyle } from '../core/resolve'
-import type { StyleProp } from '../types'
+import type { StyleProp, UnistylesStyle } from '../types'
 
 import { nameOf } from '../core/utils'
 import { useUnistylesProps, useUnistylesPropsWithEffect } from '../hooks/useUnistylesProps'
@@ -25,12 +25,15 @@ export type UnistylesProps<Component extends JSXElementConstructor<any>> = Omit<
     style?: StyleProp
 }
 
-export type UnistylesComponentOptions = {
+/** What `createUnistylesComponent` makes a component take styles for. */
+export type UnistylesComponentKind = 'View' | 'Text' | 'Image' | 'Other'
+
+export type UnistylesComponentOptions<Props = Record<string, unknown>> = {
     /**
      * Styles the component always starts from, or a function of its props that returns them.
      * The function has to return the same object for the same answer.
      */
-    base?: RawStyle | ((props: AnyProps) => RawStyle | undefined)
+    base?: UnistylesStyle | ((props: Props) => UnistylesStyle | undefined)
     /**
      * Set it to false when the ref of the component is not its NitroUI view. The component is then
      * updated by rendering it, and its ref goes to whoever passed it.
@@ -38,8 +41,8 @@ export type UnistylesComponentOptions = {
     ref?: boolean
 }
 
-const baseOf = (props: AnyProps, options: UnistylesComponentOptions) =>
-    typeof options.base === 'function' ? options.base(props) : options.base
+const baseOf = (props: AnyProps, options: UnistylesComponentOptions<any>) =>
+    (typeof options.base === 'function' ? options.base(props) : options.base) as RawStyle | undefined
 
 // Adds what the last render resolved to. `ref` is Unistyles' own when it tracks the view.
 const withResolved = (styled: Record<string, unknown>, instance: Instance, ref: unknown) => {
@@ -66,7 +69,7 @@ const withResolved = (styled: Record<string, unknown>, instance: Instance, ref: 
 }
 
 // NitroUI's View, Text or Image: the ref is the native view, attached as long as the component is.
-const useHostStyledProps = (kind: HostKind, props: AnyProps, options: UnistylesComponentOptions) => {
+const useHostStyledProps = (kind: HostKind, props: AnyProps, options: UnistylesComponentOptions<any>) => {
     'use no memo'
 
     const styled: Record<string, unknown> = {}
@@ -77,7 +80,7 @@ const useHostStyledProps = (kind: HostKind, props: AnyProps, options: UnistylesC
 }
 
 // Any other component. Its ref may not be a view that lives as long as it does, so an effect mounts it too.
-export const useStyledProps = (kind: HostKind, props: AnyProps, options: UnistylesComponentOptions) => {
+export const useStyledProps = (kind: HostKind, props: AnyProps, options: UnistylesComponentOptions<any>) => {
     'use no memo'
 
     // a component Unistyles knows nothing about is never written to directly
@@ -103,8 +106,8 @@ export const useStyledProps = (kind: HostKind, props: AnyProps, options: Unistyl
  */
 export const createUnistylesComponent = <Component extends JSXElementConstructor<any>>(
     Component: Component,
-    kind: HostKind = 'Other',
-    options: UnistylesComponentOptions = {},
+    kind: UnistylesComponentKind = 'Other',
+    options: UnistylesComponentOptions<UnistylesProps<Component>> = {},
 ): ComponentType<UnistylesProps<Component>> => {
     const isHost = options.ref !== false && (kind === 'View' || kind === 'Text' || kind === 'Image')
     // decided once, so every render calls the same hooks

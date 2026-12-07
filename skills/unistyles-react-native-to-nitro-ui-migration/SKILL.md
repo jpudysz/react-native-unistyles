@@ -116,7 +116,7 @@ StyleSheet.configure({
 })
 ```
 
-- The mode is set twice on purpose: `UnistylesSettings` decides what the types accept, `settings.mode` decides what runs. A mismatch is a compile error. Leaving `settings.mode` out is not, and the app then runs in `strict` and drops every React Native name, so set both.
+- The mode is set twice on purpose: `UnistylesSettings` decides what the types accept, `settings.mode` decides what runs. A mismatch is a compile error, and so is leaving `settings.mode` out once the types are in `compat` (the app would run in `strict` and drop every React Native name).
 - Remove `CSSVars` and `nativeBreakpointsMode`. Breakpoints are always in points.
 - The rules you know still hold: one breakpoint must be `0`, adaptive themes need themes named `light` and `dark`, and `initialTheme` can't be combined with `adaptiveThemes`.
 - Import this file before the first render, for example at the top of `src/App.tsx`.

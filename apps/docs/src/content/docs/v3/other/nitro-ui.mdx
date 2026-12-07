@@ -122,9 +122,16 @@ NitroUI splits styling into a `layout` prop, a `style` prop and typography props
 
 The available components are `View`, `Text`, `Image`, `ScrollView`, `ScrollViewContent`, `TextInput`, `MaskedView` and `List`. Wrap your own native views with `createUnistylesComponent`, and components from other libraries with `withUnistyles`.
 
-Everything else works as described in the rest of these docs: [themes](/v3/guides/theming), [breakpoints](/v3/references/breakpoints), [media queries](/v3/references/media-queries), [variants](/v3/references/variants), [dynamic functions](/v3/references/dynamic-functions), [`<ScopedTheme />`](/v3/references/scoped-theme), [`<Display />` and `<Hide />`](/v3/references/display-hide), [`useUnistyles`](/v3/references/use-unistyles) and [`withUnistyles`](/v3/references/with-unistyles).
+[Themes](/v3/guides/theming), [breakpoints](/v3/references/breakpoints), [media queries](/v3/references/media-queries), [variants](/v3/references/variants), [dynamic functions](/v3/references/dynamic-functions), [`<ScopedTheme />`](/v3/references/scoped-theme), [`<Display />` and `<Hide />`](/v3/references/display-hide), [`useUnistyles`](/v3/references/use-unistyles) and [`withUnistyles`](/v3/references/with-unistyles) work as described in the rest of these docs, with these differences:
 
-One thing behaves differently: `rt.insets` are the insets of the screen the style is used on, not of the window. A screen under a navigation bar, a tab and a sheet each get their own, and `rt.insets.ime` is how much of that screen the keyboard covers.
+- `rt.insets` are the insets of the screen the style is used on, not of the window. A screen under a navigation bar, a tab and a sheet each get their own, and `rt.insets.ime` is how much of that screen the keyboard covers.
+- `rt.screen` and `UnistylesRuntime.screen` are the size of the window on Android. On iOS a screen can't see the window, so they are the size of the biggest screen with mounted Unistyles components. `UnistylesRuntime.insets` are the insets of that screen.
+- `styles.useVariants(...)` returns the styles to use. A call that ignores what it returns does nothing.
+- Styles from `StyleSheet.create` can't be read or spread. A spread style is ignored, with a warning in development. Combine styles with an array: `style={[styles.a, styles.b]}`.
+- `theme` in a StyleSheet stands for the current theme: read its properties, don't compare it with the object you registered.
+- `withUnistyles` updates the wrapped component by rendering it, and passes `ref` on to it. It has no `contentContainerStyle` mapping, use `ScrollViewContent` instead.
+- A media query with a breakpoint that is not registered never matches, and warns in development.
+- There are no components swapped in by a bundler plugin: import them from `unistyles`. `createUnistylesComponent` replaces `createUnistylesElement`, and a style array replaces `StyleSheet.flatten` and `StyleSheet.compose`.
 
 ### Style property names
 
@@ -137,7 +144,9 @@ To use `compat`, set it in both the configuration and the types:
 
 ```ts title="src/unistyles.ts"
 StyleSheet.configure({
-    settings: { mode: 'compat' }
+    themes: { light: lightTheme, dark: darkTheme },
+    breakpoints,
+    settings: { adaptiveThemes: true, mode: 'compat' }
 })
 
 declare module 'unistyles' {
@@ -145,14 +154,21 @@ declare module 'unistyles' {
 }
 ```
 
-NitroUI's own names keep working in `compat`, so you can move a StyleSheet over one property at a time and switch to `strict` at the end. The [package README](https://github.com/jpudysz/react-native-unistyles/tree/main/packages/nitro-ui) lists every translated property.
+With `mode: 'compat'` in the types, `settings.mode` can't be left out of `StyleSheet.configure`: the app would run in `strict` and drop every React Native name. NitroUI's own names keep working in `compat`, so you can move a StyleSheet over one property at a time and switch to `strict` at the end. The [package README](https://github.com/jpudysz/react-native-unistyles/tree/main/packages/nitro-ui) lists every translated property.
 
 ### Not available yet
 
-- Font scale, RTL, the status bar and the navigation bar.
-- Web and server-side rendering, because NitroUI is native only.
+- `rt.fontScale`, `rt.pixelRatio`, `rt.contentSizeCategory` and `rt.rtl`, and so `StyleSheet.hairlineWidth`. NitroUI doesn't expose them yet.
+- The status bar and the navigation bar on `rt` and `UnistylesRuntime`, `setImmersiveMode` and `setRootViewBackgroundColor`. `Appearance.setColorScheme` from `nitro-ui-renderer` sets the color of the status bar icons.
+- `UnistylesRuntime.orientation`: use `isPortrait` and `isLandscape`.
+- `settings.nativeBreakpointsMode`: breakpoints are in points.
+- `StyleSheet.absoluteFillObject` (use `StyleSheet.absoluteFill`) and `StyleSheet.addChangeListener`.
+- The enums `UnistyleDependency`, `ColorScheme`, `Orientation` and `StatusBarStyle`. `colorScheme` is the string `'light'` or `'dark'`.
+- Web, server-side rendering and `CSSVars`, because NitroUI is native only.
 - A Reanimated integration. NitroUI has its own animations.
 - A Jest mock. NitroUI tests run inside the app with `nitro-ui-harness`.
+
+The [API differences](https://github.com/jpudysz/react-native-unistyles/blob/main/skills/unistyles-react-native-to-nitro-ui-migration/references/api-differences.md) of the migration skill list every API with what replaces it.
 
 ### Migrating from React Native
 

@@ -411,19 +411,27 @@ export const releaseController = (controllerState: ControllerState) => {
 
 setControllerRetainer({ retain: retainController, release: releaseController })
 
+// The color scheme selects the theme when adaptiveThemes is on, so initialTheme can't be given too.
+type ThemeSettings =
+    | {
+          // the theme selected at start, or a function that returns its name
+          initialTheme?: AppThemeName | (() => AppThemeName)
+          // follow the system color scheme, requires themes named `light` and `dark`
+          adaptiveThemes?: false
+      }
+    | { adaptiveThemes: true; initialTheme?: never }
+
+// `strict` (default) takes NitroUI's style names, `compat` also takes React Native's. It has to match
+// `mode` in `UnistylesSettings`, which decides what the types accept. In compat it can't be left out:
+// the app would run in strict and drop every React Native name.
+type ModeSetting = UnistylesMode extends 'compat' ? { mode: 'compat' } : { mode?: 'strict' }
+
+export type UnistylesSettingsConfig = ThemeSettings & ModeSetting
+
 export type UnistylesConfig = {
     themes?: RegisteredThemes
     breakpoints?: RegisteredBreakpoints
-    settings?: {
-        // the theme selected at start, or a function that returns its name
-        initialTheme?: AppThemeName | (() => AppThemeName)
-        // follow the system color scheme, requires themes named `light` and `dark`
-        adaptiveThemes?: boolean
-        // `strict` (default) takes NitroUI's style names, `compat` also takes React Native's.
-        // It has to match `mode` in `UnistylesSettings`, which decides what the types accept.
-        mode?: UnistylesMode
-    }
-}
+} & (UnistylesMode extends 'compat' ? { settings: UnistylesSettingsConfig } : { settings?: UnistylesSettingsConfig })
 
 const assertThemeRegistered = (themeName: string) => {
     if (!state.themes.has(themeName)) {

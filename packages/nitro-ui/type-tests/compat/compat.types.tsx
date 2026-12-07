@@ -107,3 +107,7 @@ StyleSheet.create(() => ({ card: { _web: { cursor: 'pointer' } } }))
 export const inline = <View style={{ zIndex: 2 }} />
 // @ts-expect-error the types are in compat mode
 StyleSheet.configure({ settings: { mode: 'strict' } })
+// @ts-expect-error compat has to be selected at runtime too, or the app runs in strict
+StyleSheet.configure({ settings: { adaptiveThemes: true } })
+// @ts-expect-error compat has to be selected at runtime too, or the app runs in strict
+StyleSheet.configure({ themes: { light: lightTheme, dark: darkTheme } })

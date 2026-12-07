@@ -29,9 +29,9 @@ export const ScrollView = createUnistylesComponent(NitroScrollView, 'Other', { b
 
 export const ScrollViewContent = createUnistylesComponent(NitroScrollViewContent)
 
-const INPUT_LAYOUT = { height: 44, overflow: 'hidden' }
+const INPUT_LAYOUT = { height: 44, overflow: 'hidden' } as const
 
-const MULTILINE_INPUT_LAYOUT = { height: 120, overflow: 'hidden' }
+const MULTILINE_INPUT_LAYOUT = { height: 120, overflow: 'hidden' } as const
 
 // the same defaults NitroUI's TextInput adds
 export const TextInput = createUnistylesComponent(NitroTextInput, 'Other', {

@@ -1,6 +1,8 @@
 // Type tests for `strict` mode (the default). Compiled by `bun run typecheck`, never run.
 // Every `@ts-expect-error` must hide a real error: if the types stop catching it, the compile fails.
+import { TextInput as NitroTextInput, View as NitroView } from 'nitro-ui-renderer'
 import {
+    createUnistylesComponent,
     mq,
     ScopedTheme,
     StyleSheet,
@@ -291,3 +293,18 @@ mq.only.width('xxl')
 StyleSheet.configure({ settings: { mode: 'compat' } })
 // @ts-expect-error theme that is not registered
 StyleSheet.configure({ settings: { initialTheme: 'sepia' } })
+// @ts-expect-error adaptive themes select the theme, an initial theme can't be given too
+StyleSheet.configure({ settings: { initialTheme: 'light', adaptiveThemes: true } })
+StyleSheet.configure({ settings: { adaptiveThemes: true } })
+StyleSheet.configure({ settings: { initialTheme: 'light', adaptiveThemes: false } })
+
+// --- createUnistylesComponent
+
+export const Card = createUnistylesComponent(NitroView, 'View', { base: { padding: 4 } })
+export const Input = createUnistylesComponent(NitroTextInput, 'Other', {
+    base: (props) => (props.multiline === true ? { height: 120 } : undefined),
+})
+// @ts-expect-error a kind of view Unistyles doesn't have
+createUnistylesComponent(NitroView, 'Any')
+// @ts-expect-error React Native name in the base styles
+createUnistylesComponent(NitroView, 'View', { base: { backgroundColor: 'red' } })
