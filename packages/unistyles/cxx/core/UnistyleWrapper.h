@@ -53,18 +53,18 @@ inline static std::vector<std::string> getUnistylesHashKeys(jsi::Runtime& rt, js
     return matchingKeys;
 }
 
-inline static std::vector<Unistyle::Shared> unistylesFromHashKeys(jsi::Runtime& rt, jsi::Object& object, std::vector<std::string> keys) {
+inline static std::vector<Unistyle::Shared> unistylesFromHashKeys(jsi::Runtime& rt, jsi::Object& object, std::vector<std::string> keys, uint64_t generation) {
     std::vector<Unistyle::Shared> unistyles{};
     auto& registry = UnistylesRegistry::get();
 
     for (auto& key: keys) {
-        unistyles.emplace_back(registry.getUnistyleById(key));
+        unistyles.emplace_back(registry.getUnistyleById(generation, key));
     }
 
     return unistyles;
 }
 
-inline static std::vector<Unistyle::Shared> unistylesFromNonExistentNativeState(jsi::Runtime& rt, jsi::Object& value) {
+inline static std::vector<Unistyle::Shared> unistylesFromNonExistentNativeState(jsi::Runtime& rt, jsi::Object& value, uint64_t generation) {
     auto unistyleHashKeys = getUnistylesHashKeys(rt, value);
 
     // return wrapped RN/inline style
@@ -73,7 +73,7 @@ inline static std::vector<Unistyle::Shared> unistylesFromNonExistentNativeState(
     }
 
     // last chance to fallback and get unistyle based on hash
-    auto unistyles = unistylesFromHashKeys(rt, value, unistyleHashKeys);
+    auto unistyles = unistylesFromHashKeys(rt, value, unistyleHashKeys, generation);
     auto areValid = std::all_of(unistyles.begin(), unistyles.end(), [](Unistyle::Shared unistyle){
         return unistyle != nullptr;
     });
@@ -93,7 +93,7 @@ You likely altered unistyle hash key and we're not able to recover C++ state att
     return unistyles;
 }
 
-inline static std::vector<Unistyle::Shared> unistyleFromValue(jsi::Runtime& rt, const jsi::Value& value) {
+inline static std::vector<Unistyle::Shared> unistyleFromValue(jsi::Runtime& rt, const jsi::Value& value, uint64_t generation) {
     if (value.isNull() || !value.isObject()) {
         return {};
     }
@@ -105,12 +105,12 @@ inline static std::vector<Unistyle::Shared> unistyleFromValue(jsi::Runtime& rt, 
     std::vector<Unistyle::Shared> unistyles;
     jsi::Array unistylesArray = maybeArray.asArray(rt);
 
-    helpers::iterateJSIArray(rt, unistylesArray, [&rt, &unistyles](size_t index, jsi::Value& value){
+    helpers::iterateJSIArray(rt, unistylesArray, [&rt, &unistyles, generation](size_t index, jsi::Value& value){
         auto obj = value.getObject(rt);
 
         // possible if user used React Native styles or inline styles or did spread styles
         if (!obj.hasNativeState(rt)) {
-            auto exoticUnistyles = unistylesFromNonExistentNativeState(rt, obj);
+            auto exoticUnistyles = unistylesFromNonExistentNativeState(rt, obj, generation);
 
             for (auto& exoticUnistyle: exoticUnistyles) {
                 unistyles.emplace_back(exoticUnistyle);
@@ -158,20 +158,17 @@ inline static jsi::Value objectFromUnistyle(jsi::Runtime& rt, std::shared_ptr<Hy
         [unistyleID = unistyle->unid, unistylesRuntime, variants, parsedArguments](jsi::Runtime &rt, const jsi::Value &thisValue, const jsi::Value *args, size_t count
     ) {
         auto& registry = UnistylesRegistry::get();
-        // ids repeat across runtimes, so a replaced runtime can't look up its unistyle anymore
-        auto unistyle = unistylesRuntime->ownsRegistry()
-            ? registry.getUnistyleById(unistyleID)
-            : nullptr;
+        // ids repeat across runtimes, so look it up in the StyleSheets of this runtime
+        auto unistyle = registry.getUnistyleById(unistylesRuntime->generation, unistyleID);
 
-        // the unistyle may have been unregistered while this call was in flight,
-        // eg. during a reload while the outgoing runtime still executes queued work
+        // registry keeps unistyles until the runtime is destroyed
         if (unistyle == nullptr) {
             throw jsi::JSError(rt, R"(Unistyles: Style is no longer registered!
 
 You likely accessed a style while the runtime was being torn down (eg. during a reload).)");
         }
 
-        auto scopedTheme = registry.getScopedTheme();
+        auto scopedTheme = registry.getScopedTheme(unistylesRuntime->generation);
         parser::Parser parser(unistylesRuntime);
 
         // scoped theme path — parse with scope so `withUnistyles`-wrapped

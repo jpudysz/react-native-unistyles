@@ -14,7 +14,7 @@ jsi::Value HybridShadowRegistry::link(jsi::Runtime &rt, const jsi::Value &thisVa
 
     auto shadowNodeWrapper = getShadowNodeFromRef(rt, args[0]);
 
-    std::vector<core::Unistyle::Shared> unistyleWrappers = core::unistyleFromValue(rt, args[1]);
+    std::vector<core::Unistyle::Shared> unistyleWrappers = core::unistyleFromValue(rt, args[1], this->_unistylesRuntime->generation);
     std::vector<std::vector<folly::dynamic>> arguments;
     auto& registry = core::UnistylesRegistry::get();
     const bool wasSuspended = registry.isSuspended(&shadowNodeWrapper->getFamily());
@@ -48,13 +48,13 @@ jsi::Value HybridShadowRegistry::link(jsi::Runtime &rt, const jsi::Value &thisVa
         arguments.push_back({});
     }
 
-    auto scopedTheme = registry.getScopedTheme();
+    auto scopedTheme = registry.getScopedTheme(this->_unistylesRuntime->generation);
 
     // check if scope theme exists
     if (scopedTheme.has_value()) {
         auto themeName = scopedTheme.value();
 
-        helpers::assertThat(rt, registry.getState().hasTheme(themeName), "Unistyles: You're trying to use scoped theme '" + themeName + "' but it wasn't registered.");
+        helpers::assertThat(rt, this->_unistylesRuntime->getState().hasTheme(themeName), "Unistyles: You're trying to use scoped theme '" + themeName + "' but it wasn't registered.");
     }
 
     auto parser = parser::Parser(this->_unistylesRuntime);
@@ -272,7 +272,7 @@ jsi::Value HybridShadowRegistry::setScopedTheme(jsi::Runtime &rt, const jsi::Val
 
 jsi::Value HybridShadowRegistry::getScopedTheme(jsi::Runtime &rt, const jsi::Value &thisValue, const jsi::Value *args, size_t count) {
     auto& registry = core::UnistylesRegistry::get();
-    auto maybeScopedTheme = registry.getScopedTheme();
+    auto maybeScopedTheme = registry.getScopedTheme(this->_unistylesRuntime->generation);
 
     return maybeScopedTheme.has_value()
         ? jsi::String::createFromUtf8(rt, maybeScopedTheme.value())

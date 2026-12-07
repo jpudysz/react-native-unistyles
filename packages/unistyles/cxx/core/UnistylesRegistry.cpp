@@ -1,59 +1,55 @@
 #include "UnistylesRegistry.h"
 #include "UnistylesState.h"
-#include "Parser.h"
 #include "NativeProps.h"
 
 using namespace margelo::nitro::unistyles;
 using namespace facebook;
 using namespace facebook::react;
 
-std::atomic<int> core::UnistylesRegistry::_nextStyleSheetTag{0};
+// lives in runtime's global object, so it's destroyed together with the runtime
+struct core::UnistylesRegistry::RuntimeGuard: public jsi::NativeState {
+    static constexpr auto GLOBAL_NAME = "__unistylesRuntimeGuard";
 
-void core::UnistylesRegistry::registerTheme(jsi::Runtime& rt, uint64_t generation, std::string name, jsi::Value& theme) {
-    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+    explicit RuntimeGuard(uint64_t generation): generation{generation} {}
 
-    if (!this->isCurrent(generation)) {
-        throw std::runtime_error(helpers::RUNTIME_REPLACED_ERROR);
+    ~RuntimeGuard() override {
+        core::UnistylesRegistry::get().releaseOwnedState(this->generation);
     }
 
-    auto& state = this->getState();
+    const uint64_t generation;
+};
 
+void core::UnistylesRegistry::registerTheme(UnistylesState& state, std::string name, jsi::Value& theme) {
     state._jsThemes.emplace(name, std::move(theme));
     state._registeredThemeNames.push_back(name);
 }
 
-void core::UnistylesRegistry::registerBreakpoints(std::vector<std::pair<std::string, double>>& sortedBreakpoints) {
-    auto& state = this->getState();
-
+void core::UnistylesRegistry::registerBreakpoints(UnistylesState& state, std::vector<std::pair<std::string, double>>& sortedBreakpoints) {
     state._sortedBreakpointPairs = std::move(sortedBreakpoints);
 }
 
-void core::UnistylesRegistry::setPrefersAdaptiveThemes(bool prefersAdaptiveThemes) {
-    auto& state = this->getState();
-
+void core::UnistylesRegistry::setPrefersAdaptiveThemes(UnistylesState& state, bool prefersAdaptiveThemes) {
     state._prefersAdaptiveThemes = prefersAdaptiveThemes;
 }
 
-void core::UnistylesRegistry::setInitialThemeName(std::string themeName) {
-    auto& state = this->getState();
-
+void core::UnistylesRegistry::setInitialThemeName(UnistylesState& state, std::string themeName) {
     state._initialThemeName = themeName;
 }
 
-core::UnistylesState& core::UnistylesRegistry::getState() {
-    if (!this->_state) {
-        throw std::runtime_error("Unistyles was loaded, but it's not configured. Did you forget to call StyleSheet.configure? If you don't want to use any themes or breakpoints, simply call it with an empty object {}.");
+std::weak_ptr<core::UnistylesState> core::UnistylesRegistry::createState(uint64_t generation) {
+    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+    auto it = this->_ownedStates.find(generation);
+
+    if (it == this->_ownedStates.end()) {
+        return {};
     }
 
-    return *this->_state;
+    it->second.state = std::make_shared<UnistylesState>();
+
+    return it->second.state;
 }
 
-void core::UnistylesRegistry::createState() {
-    this->_state = std::make_unique<UnistylesState>();
-}
-
-void core::UnistylesRegistry::updateTheme(jsi::Runtime& rt, uint64_t generation, std::string& themeName, jsi::Function&& callback) {
-    auto& state = this->getState();
+void core::UnistylesRegistry::updateTheme(jsi::Runtime& rt, UnistylesState& state, std::string& themeName, jsi::Function&& callback) {
     auto it = state._jsThemes.find(themeName);
 
     helpers::assertThat(rt, it != state._jsThemes.end(), "Unistyles: You're trying to update theme '" + themeName + "' but it wasn't registered.");
@@ -62,14 +58,7 @@ void core::UnistylesRegistry::updateTheme(jsi::Runtime& rt, uint64_t generation,
 
     helpers::assertThat(rt, result.isObject(), "Unistyles: Returned theme is not an object. Please check your updateTheme function.");
 
-    auto theme = result.asObject(rt);
-    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
-
-    if (!this->isCurrent(generation)) {
-        throw std::runtime_error(helpers::RUNTIME_REPLACED_ERROR);
-    }
-
-    it->second = std::move(theme);
+    it->second = result.asObject(rt);
 }
 
 void core::UnistylesRegistry::linkShadowNodeWithUnistyle(
@@ -212,15 +201,17 @@ bool core::UnistylesRegistry::hasUpdatesWhileSuspended(const ShadowNodeFamily* f
 
 std::shared_ptr<core::StyleSheet> core::UnistylesRegistry::addStyleSheet(jsi::Runtime& rt, uint64_t generation, core::StyleSheetType type, jsi::Object&& rawValue) {
     std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+    auto it = this->_ownedStates.find(generation);
 
-    if (!this->isCurrent(generation)) {
-        throw std::runtime_error(helpers::RUNTIME_REPLACED_ERROR);
+    // only a destroyed runtime has no state, so there is nothing to register it in
+    if (it == this->_ownedStates.end()) {
+        return std::make_shared<core::StyleSheet>(0, type, std::move(rawValue));
     }
 
-    int tag = _nextStyleSheetTag.fetch_add(1);
+    int tag = it->second.nextStyleSheetTag++;
 
     auto sheet = std::make_shared<core::StyleSheet>(tag, type, std::move(rawValue));
-    this->_styleSheetRegistry[tag] = sheet;
+    it->second.styleSheets[tag] = sheet;
 
     return sheet;
 }
@@ -268,7 +259,7 @@ core::DependencyMap core::UnistylesRegistry::buildDependencyMap(std::vector<Unis
     return dependencyMap;
 }
 
-void core::UnistylesRegistry::queueShadowLeafUpdatesUnsafe(shadow::ShadowLeafUpdates& updates) {
+void core::UnistylesRegistry::queueShadowLeafUpdatesUnsafe(shadow::ShadowLeafUpdates& updates, bool shouldTrackDependencies) {
     for (auto& [family, props] : updates) {
         auto it = this->_shadowRegistry.find(family);
 
@@ -277,7 +268,7 @@ void core::UnistylesRegistry::queueShadowLeafUpdatesUnsafe(shadow::ShadowLeafUpd
             continue;
         }
 
-        if (this->shouldTrackDependencies && !this->trafficController.hasUpdate(family) && shadow::hasCommittedNativeProps(family, props)) {
+        if (shouldTrackDependencies && !this->trafficController.hasUpdate(family) && shadow::hasCommittedNativeProps(family, props)) {
             continue;
         }
 
@@ -289,29 +280,7 @@ void core::UnistylesRegistry::queueShadowLeafUpdatesUnsafe(shadow::ShadowLeafUpd
     }
 }
 
-// called from proxied function only, we don't know host
-// so we need to rebuild all instances as they may have different variants
-void core::UnistylesRegistry::shadowLeafUpdateFromUnistyle(jsi::Runtime& rt, Unistyle::Shared unistyle, jsi::Value& maybePressableId) {
-    shadow::ShadowLeafUpdates updates;
-    this->trafficController.withLock([this, &rt, &maybePressableId, unistyle, &updates](){
-        auto parser = parser::Parser(nullptr);
-        std::optional<std::string> pressableId = maybePressableId.isString()
-            ? std::make_optional(maybePressableId.asString(rt).utf8(rt))
-            : std::nullopt;
-
-        for (const auto& [family, linkedFamily] : this->_shadowRegistry) {
-            for (const auto& unistyleData : linkedFamily.unistyles) {
-                if (unistyleData->unistyle == unistyle) {
-                    updates[family] = parser.parseStylesToShadowTreeStyles(rt, { unistyleData });
-                }
-            }
-        }
-
-        this->queueShadowLeafUpdatesUnsafe(updates);
-    });
-}
-
-std::vector<std::shared_ptr<core::StyleSheet>>core::UnistylesRegistry::getStyleSheetsToRefresh(std::vector<UnistyleDependency>& unistylesDependencies) {
+std::vector<std::shared_ptr<core::StyleSheet>>core::UnistylesRegistry::getStyleSheetsToRefresh(uint64_t generation, std::vector<UnistyleDependency>& unistylesDependencies) {
     std::vector<std::shared_ptr<core::StyleSheet>> stylesheetsToRefresh;
     std::unordered_set<UnistyleDependency> depSet(
         unistylesDependencies.begin(),
@@ -337,7 +306,14 @@ std::vector<std::shared_ptr<core::StyleSheet>>core::UnistylesRegistry::getStyleS
         return false;
     };
 
-    for (const auto& [_, styleSheet] : this->_styleSheetRegistry) {
+    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+    auto it = this->_ownedStates.find(generation);
+
+    if (it == this->_ownedStates.end()) {
+        return stylesheetsToRefresh;
+    }
+
+    for (const auto& [_, styleSheet] : it->second.styleSheets) {
         if (styleSheet->type == StyleSheetType::ThemableWithMiniRuntime || styleSheet->type == StyleSheetType::Static) {
             if (hasMatchingDependency(styleSheet->unistyles)) {
                 stylesheetsToRefresh.emplace_back(styleSheet);
@@ -352,8 +328,15 @@ std::vector<std::shared_ptr<core::StyleSheet>>core::UnistylesRegistry::getStyleS
     return stylesheetsToRefresh;
 }
 
-core::Unistyle::Shared core::UnistylesRegistry::getUnistyleById(std::string unistyleID) {
-    for (auto& pair: this->_styleSheetRegistry) {
+core::Unistyle::Shared core::UnistylesRegistry::getUnistyleById(uint64_t generation, std::string unistyleID) {
+    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+    auto it = this->_ownedStates.find(generation);
+
+    if (it == this->_ownedStates.end()) {
+        return nullptr;
+    }
+
+    for (auto& pair: it->second.styleSheets) {
         auto [_, stylesheet] = pair;
 
         for (auto unistylePair: stylesheet->unistyles) {
@@ -368,41 +351,71 @@ core::Unistyle::Shared core::UnistylesRegistry::getUnistyleById(std::string unis
     return nullptr;
 }
 
-const std::optional<std::string> core::UnistylesRegistry::getScopedTheme() {
-    return this->_scopedTheme;
+const std::optional<std::string> core::UnistylesRegistry::getScopedTheme(uint64_t generation) {
+    // scope is set by the owner, so it means nothing to other runtimes
+    return this->isCurrent(generation)
+        ? this->_scopedTheme
+        : std::nullopt;
 }
 
 void core::UnistylesRegistry::setScopedTheme(std::optional<std::string> themeName) {
     this->_scopedTheme = std::move(themeName);
 }
 
-uint64_t core::UnistylesRegistry::takeOwnership() {
-    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
-    auto previousGeneration = this->_generation.load();
+uint64_t core::UnistylesRegistry::takeOwnership(jsi::Runtime& rt) {
+    auto global = rt.global();
 
-    if (previousGeneration != 0) {
-        this->_replacedStates[previousGeneration] = this->takeOwnedState();
+    // bindings were already installed in this runtime
+    if (global.hasProperty(rt, RuntimeGuard::GLOBAL_NAME)) {
+        return global.getPropertyAsObject(rt, RuntimeGuard::GLOBAL_NAME).getNativeState<RuntimeGuard>(rt)->generation;
     }
 
-    this->_generation.store(++this->_lastGeneration);
+    uint64_t generation;
 
-    return this->_lastGeneration;
+    {
+        std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+
+        // previous owner may still run JS, so it keeps its state
+        this->parkOwnerUnsafe();
+        generation = ++this->_lastGeneration;
+        this->_ownedStates[generation];
+        this->_generation.store(generation);
+    }
+
+    jsi::Object guard(rt);
+    jsi::Object descriptor(rt);
+
+    guard.setNativeState(rt, std::make_shared<RuntimeGuard>(generation));
+    descriptor.setProperty(rt, "value", guard);
+
+    // not writable nor configurable, so nothing but the runtime's teardown can destroy it
+    global.getPropertyAsObject(rt, "Object").getPropertyAsFunction(rt, "defineProperty").call(rt, global, RuntimeGuard::GLOBAL_NAME, descriptor);
+
+    return generation;
 }
 
-void core::UnistylesRegistry::releaseOwnership(uint64_t generation) {
-    // called when module is invalidated, before React Native destroys the runtime
+void core::UnistylesRegistry::resignOwnership(uint64_t generation) {
+    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+
+    if (this->isCurrent(generation)) {
+        this->parkOwnerUnsafe();
+    }
+}
+
+void core::UnistylesRegistry::releaseOwnedState(uint64_t generation) {
     // declared before the lock, so jsi values and pins are released after unlocking
     OwnedState releasedState;
 
     {
         std::lock_guard<std::mutex> lock(this->_ownershipMutex);
 
+        // runtime may be destroyed without invalidating the module
         if (this->isCurrent(generation)) {
-            releasedState = this->takeOwnedState();
-            this->_generation.store(0);
-        } else if (auto it = this->_replacedStates.find(generation); it != this->_replacedStates.end()) {
-            releasedState = std::move(it->second);
-            this->_replacedStates.erase(it);
+            this->parkOwnerUnsafe();
+        }
+
+        if (auto node = this->_ownedStates.extract(generation)) {
+            releasedState = std::move(node.mapped());
         }
     }
 
@@ -411,22 +424,22 @@ void core::UnistylesRegistry::releaseOwnership(uint64_t generation) {
     }
 }
 
-core::UnistylesRegistry::OwnedState core::UnistylesRegistry::takeOwnedState() {
-    OwnedState ownedState;
+void core::UnistylesRegistry::parkOwnerUnsafe() {
+    auto owner = this->_ownedStates.find(this->_generation.load());
 
-    this->trafficController.withLock([this, &ownedState](){
+    if (owner == this->_ownedStates.end()) {
+        return;
+    }
+
+    this->trafficController.withLock([this, &ownedState = owner->second](){
         ownedState.shadowRegistry = std::exchange(this->_shadowRegistry, {});
         ownedState.updates = this->trafficController.takeUpdates();
         this->_sweepThreshold = MIN_SWEEP_THRESHOLD;
     });
 
-    ownedState.styleSheets = std::exchange(this->_styleSheetRegistry, {});
-    ownedState.state = std::move(this->_state);
     this->_scopedTheme = std::nullopt;
     this->_committedInstanceHandles.clear();
-    _nextStyleSheetTag.store(0);
-
-    return ownedState;
+    this->_generation.store(0);
 }
 
 std::vector<core::LinkedFamilySnapshot> core::UnistylesRegistry::getLinkedFamiliesSnapshot() {

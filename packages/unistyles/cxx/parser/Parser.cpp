@@ -110,7 +110,7 @@ jsi::Value parser::Parser::getParsedStyleSheetForScopedTheme(jsi::Runtime& rt, c
         return jsi::Value::undefined();
     }
 
-    auto& state = core::UnistylesRegistry::get().getState();
+    auto& state = this->_unistylesRuntime->getState();
     auto jsTheme = state.getJSThemeByName(rt, scopedTheme);
 
     if (unistyle->parent->type == StyleSheetType::Themable) {
@@ -184,7 +184,7 @@ jsi::Object parser::Parser::unwrapStyleSheet(jsi::Runtime& rt, std::shared_ptr<S
     }
 
     // StyleSheet is a function
-    auto& state = core::UnistylesRegistry::get().getState();
+    auto& state = this->_unistylesRuntime->getState();
     auto theme = state.getCurrentJSTheme(rt);
 
     if (styleSheet->type == StyleSheetType::Themable) {
@@ -199,7 +199,7 @@ jsi::Object parser::Parser::unwrapStyleSheet(jsi::Runtime& rt, std::shared_ptr<S
 }
 
 bool parser::Parser::shouldTrackDependencies() {
-    return core::UnistylesRegistry::get().shouldTrackDependencies;
+    return this->_unistylesRuntime->getState().shouldTrackDependencies;
 }
 
 // calls the user's StyleSheet function, without the Babel plugin it also collects the dependencies it reads
@@ -485,7 +485,7 @@ void parser::Parser::rebuildShadowLeafUpdates(jsi::Runtime& rt, core::Dependency
             updates.emplace(shadowNode, std::move(rawProps));
         }
 
-        registry.queueShadowLeafUpdatesUnsafe(updates);
+        registry.queueShadowLeafUpdatesUnsafe(updates, this->shouldTrackDependencies());
     });
 }
 
@@ -773,8 +773,7 @@ jsi::Value parser::Parser::parseBoxShadow(jsi::Runtime &rt, Unistyle::Shared uni
 }
 
 jsi::Array parser::Parser::parseBoxShadowString(jsi::Runtime& rt, std::string&& boxShadowString) {
-    auto& registry = core::UnistylesRegistry::get();
-    auto& state = registry.getState();
+    auto& state = this->_unistylesRuntime->getState();
 
     return state.parseBoxShadowString(rt, std::move(boxShadowString));
 }
@@ -850,15 +849,14 @@ jsi::Value parser::Parser::parseFilters(jsi::Runtime &rt, Unistyle::Shared unist
 
 // find value based on breakpoints and mq
 jsi::Value parser::Parser::getValueFromBreakpoints(jsi::Runtime& rt, Unistyle::Shared unistyle, jsi::Object& obj) {
-    auto& registry = core::UnistylesRegistry::get();
-    auto& state = registry.getState();
+    auto& state = this->_unistylesRuntime->getState();
 
     auto sortedBreakpoints = state.getSortedBreakpointPairs();
     auto hasBreakpoints = !sortedBreakpoints.empty();
     auto currentBreakpoint = state.getCurrentBreakpointName();
     auto rawDimensions = this->_unistylesRuntime->getScreen();
     auto pixelRatio = this->_unistylesRuntime->getPixelRatio();
-    auto dimensions = registry.shouldUsePointsForBreakpoints
+    auto dimensions = state.shouldUsePointsForBreakpoints
         ? Dimensions(rawDimensions.width / pixelRatio, rawDimensions.height / pixelRatio)
         : rawDimensions;
     auto currentOrientation = dimensions.width > dimensions.height
@@ -1158,7 +1156,7 @@ jsi::Value parser::Parser::parseSecondLevel(jsi::Runtime &rt, Unistyle::Shared u
 // convert unistyles to folly with int colors
 folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, const std::vector<std::shared_ptr<UnistyleData>>& unistyles) {
     jsi::Object convertedStyles(rt);
-    auto& state = core::UnistylesRegistry::get().getState();
+    auto& state = this->_unistylesRuntime->getState();
     std::unordered_set<std::string> skippedPropNames;
 
     for (const auto& unistyleData : unistyles) {

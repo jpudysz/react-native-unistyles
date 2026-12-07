@@ -28,8 +28,8 @@ struct UnistylesModule : public jni::HybridClass<UnistylesModule> {
     static void invalidateNative(jni::alias_ref<jhybridobject> jThis) {
         auto* self = jThis->cthis();
 
-        // releases this runtime's state, also when a newer runtime already replaced it
-        core::UnistylesRegistry::get().releaseOwnership(self->_generation);
+        // state is kept until the runtime is destroyed, as it may still run JS
+        core::UnistylesRegistry::get().resignOwnership(self->_generation);
     }
 
     static jni::local_ref<BindingsInstallerHolder::javaobject> getBindingsInstaller(jni::alias_ref<UnistylesModule::javaobject> jThis);
