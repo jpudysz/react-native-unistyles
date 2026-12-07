@@ -5,6 +5,7 @@ import {
     Fragment,
     type ReactElement,
     useInsertionEffect,
+    useLayoutEffect,
     useSyncExternalStore,
 } from 'react'
 
@@ -18,6 +19,20 @@ import { noop } from '../core/utils'
 let version = 0
 
 const anchors = new Set<() => void>()
+
+// An anchor subscribes after the commit that mounts it, so a change made during that commit (a navigator
+// attaching its screen, whose insets arrive at once) finds no one to ask. The anchor comes before the
+// app, so its layout effect runs first and counts it. Moving the version is then enough: React checks
+// it when the anchor subscribes, and renders the anchor again if it moved.
+let mountedAnchors = 0
+
+const countAnchor = () => {
+    mountedAnchors++
+
+    return () => {
+        mountedAnchors--
+    }
+}
 
 const subscribe = (onChange: () => void) => {
     anchors.add(onChange)
@@ -33,12 +48,13 @@ const LayoutAnchor = () => {
     const current = useSyncExternalStore(subscribe, getVersion, getVersion)
 
     useInsertionEffect(noop, [current])
+    useLayoutEffect(countAnchor, [])
 
     return null
 }
 
 setLayoutRequester(() => {
-    if (anchors.size === 0) {
+    if (anchors.size === 0 && mountedAnchors === 0) {
         return false
     }
 
@@ -54,9 +70,10 @@ setLayoutRequester(() => {
 // For tests, whose roots are never unmounted: only the roots mounted from now on are asked.
 export const resetLayoutAnchors = () => {
     anchors.clear()
+    mountedAnchors = 0
 }
 
-const withAnchor = (element: ReactElement) => createElement(Fragment, null, element, createElement(LayoutAnchor))
+const withAnchor = (element: ReactElement) => createElement(Fragment, null, createElement(LayoutAnchor), element)
 
 /**
  * NitroUI's `registerApp`, with what Unistyles needs in each window. Import it from `unistyles`, or

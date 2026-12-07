@@ -1,6 +1,6 @@
 // View, Text and Image: Unistyles' own NitroUI views, rendered by a component with no hooks.
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
-import { createElement as h, createRef, useState } from 'react'
+import { Fragment, createElement as h, createRef, useLayoutEffect, useState } from 'react'
 
 import { Image, StyleSheet, Text, UnistylesRuntime, View } from '../index'
 import { FakeController, type FakeView, nativeStats, processColor, renderRoot } from './react/fake-renderer'
@@ -149,6 +149,36 @@ describe('laying the views out again', () => {
             ])
             expect(layoutStats.solves - solves).toBe(1)
             expect(renders).toBe(1)
+            expect(warn).not.toHaveBeenCalled()
+        } finally {
+            warn.mockRestore()
+        }
+    })
+
+    it('lays the views out after a change made while the root mounts', async () => {
+        // a navigator attaches its screen in a layout effect, and the screen's insets arrive right away,
+        // before the root's anchor subscribes
+        const styles = padded()
+        let solvesAtChange = 0
+        const Change = () => {
+            useLayoutEffect(() => {
+                UnistylesRuntime.updateTheme('light' as never, (theme: Theme) => ({ ...theme, gap: 20 }) as never)
+                solvesAtChange = layoutStats.solves
+            }, [])
+
+            return null
+        }
+        const warn = spyOn(console, 'warn').mockImplementation(() => {})
+
+        try {
+            const controller = await mountApp(h(Fragment, null, h(View, { style: styles.box }), h(Change)))
+
+            expect(findAll(controller.view, 'View')[0]?.layoutValues['NLSetPadding:NLTop']).toEqual([
+                'NLTop',
+                20,
+                'NLPoint',
+            ])
+            expect(layoutStats.solves).toBeGreaterThan(solvesAtChange)
             expect(warn).not.toHaveBeenCalled()
         } finally {
             warn.mockRestore()
