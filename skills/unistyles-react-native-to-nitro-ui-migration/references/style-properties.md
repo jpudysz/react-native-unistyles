@@ -33,6 +33,11 @@ Leave these as they are while in `compat` mode.
 | `width: 'auto'`, `height: 'auto'` | removed | It is the default |
 | `display: 'flex'` | removed | It is the default |
 
+Review these after the migration, they are not exact:
+
+- A `transform` loses its order: NitroUI has one translation, one scale and one rotation per view. In a style array, a later `transform` adds to the earlier one instead of replacing it: `[{ transform: [{ translateX: 10 }] }, { transform: [{ rotate: '45deg' }] }]` keeps both.
+- `width: 'auto'` and `height: 'auto'` can't undo an earlier size. They are dropped before the styles of an array are merged, so `[{ width: 100 }, { width: 'auto' }]` stays 100 points wide. Leave the size out of the earlier style instead, or change the layout.
+
 These have the same name and value in both worlds and are untouched: `flex`, `flexGrow`, `flexShrink`, `flexDirection`, `flexWrap`, `justifyContent`, `alignItems`, `alignSelf`, `gap`, `rowGap`, `columnGap`, `width`, `height`, `min*`/`max*`, `margin*`, `padding*`, `position`, `top`/`right`/`bottom`/`left`, `overflow`, `borderWidth`, `borderColor`, `opacity`, `color`, `fontSize`, `lineHeight`, `tintColor`.
 
 ## 2. What `compat` removes, and what to do instead
@@ -42,7 +47,7 @@ These are type errors in `compat` and are dropped at runtime with a development 
 | React Native | What to do |
 | --- | --- |
 | `zIndex`, `elevation` | Order the views: later siblings draw on top. An `elevation` that only existed for the Android shadow goes away together with the `shadow*` properties, into one `boxShadow` |
-| `shadowColor`, `shadowOffset`, `shadowOpacity`, `shadowRadius` | `boxShadow: [{ offsetX, offsetY, blurRadius, color }]` on a `View`. Below Android API 31 no shadow is drawn. `shadowOffset.width`/`height` become `offsetX`/`offsetY`. There is no opacity field: put `shadowOpacity` into the color's alpha, eg. `'rgba(0, 0, 0, 0.2)'`. `shadowRadius` becomes `blurRadius`, but the two are not measured the same way, so start from the same number and compare on a device |
+| `shadowColor`, `shadowOffset`, `shadowOpacity`, `shadowRadius` | `boxShadow: [{ offsetX, offsetY, blurRadius, color }]` on a `View`. Below Android API 31 a shadow that isn't empty throws when it is set: check `Application.supportsShadows` from `nitro-ui-renderer` first, eg. `boxShadow: Application.supportsShadows ? [...] : []`. `shadowOffset.width`/`height` become `offsetX`/`offsetY`. There is no opacity field: put `shadowOpacity` into the color's alpha, eg. `'rgba(0, 0, 0, 0.2)'`. `shadowRadius` becomes `blurRadius`, but the two are not measured the same way, so start from the same number and compare on a device |
 | `boxShadow` as a string | The array form above |
 | `fontFamily` | Import the font file and use it as `font`: `import inter from './Inter.ttf'`, then `font: inter`. The file decides the face and the weight, so drop `fontWeight` next to it. `nitro-ui-renderer` already types `.ttf` and `.otf` imports. If the project has no font file yet, remove `fontFamily` and leave a TODO |
 | `fontStyle`, `letterSpacing`, `textDecorationLine`, `textTransform`, `textShadow*`, `fontVariant`, `includeFontPadding` | No equivalent yet. Remove, and tell the user what is lost. `textTransform` can be done on the string |
@@ -54,7 +59,7 @@ These are type errors in `compat` and are dropped at runtime with a development 
 | `transform` with `skewX`, `skewY`, `matrix`, `perspective`, `rotateX`, `rotateY`, percentages | No equivalent. Remove |
 | `backgroundImage` / `experimental_backgroundImage` | `background: { type: 'linear-gradient', colors: [...] }` on a `View` |
 | `filter` (brightness, blur, ...) | Only `filter: [{ dropShadow: { offsetX, offsetY, color } }]` on an `Image` |
-| `pointerEvents` | The `isUserInteractionEnabled` prop |
+| `pointerEvents` | `'none'` becomes the prop `isUserInteractionEnabled={false}`, which turns off the children too. `'box-none'` and `'box-only'` have no equivalent, a boolean can't keep the children touchable without the parent or the reverse: change the views, eg. move the touchable children out of the parent |
 | `resizeMode`, `objectFit` | The `resizeMode` prop of `Image` |
 | `direction`, `writingDirection`, `userSelect`, `cursor`, `backfaceVisibility`, `outline*`, `mixBlendMode`, `isolation` | No equivalent. Remove |
 | `_web` | Remove, NitroUI is native only |

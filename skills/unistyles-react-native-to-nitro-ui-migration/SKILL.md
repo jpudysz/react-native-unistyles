@@ -182,7 +182,7 @@ These come from NitroUI, not from Unistyles, but they show up in styling code. T
 | `Pressable`, `TouchableOpacity` | A `View` with `gestureRecognizers` | 4 |
 | `style={({ pressed }) => ...}` | Keep `pressed` in state and put the pressed style in a style array, or animate the view | 4 |
 | `SafeAreaView` | A `View` that pads with `rt.insets`. Pad each edge in one place only | 5 |
-| `KeyboardAvoidingView` | A `View` with `paddingBottom: rt.insets.bottom + rt.insets.ime` | 5 |
+| `KeyboardAvoidingView` | A `View` with `paddingBottom: rt.insets.bottom + rt.insets.ime`. `ime` is the part of the keyboard above the bottom inset, so the sum is the keyboard's height | 5 |
 | `{...styles.a, ...styles.b}`, `StyleSheet.flatten`, `StyleSheet.compose` | `[styles.a, styles.b]` | 6 |
 | `styles.card.padding` (reading a value) | Styles hold no values. Read from the theme with `useUnistyles()` | 7 |
 | `useUnistyles()` only to build an inline style (`{ color: theme.colors.muted }`) | Works, but that component re-renders when the theme changes. Move the value into the StyleSheet to keep it render-free | 7 |

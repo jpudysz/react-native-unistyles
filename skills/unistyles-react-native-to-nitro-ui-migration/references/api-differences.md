@@ -24,7 +24,7 @@ Change the import to `'unistyles'` and nothing else.
 | `ScopedTheme` | `name`, `invertedAdaptive`, `reset` |
 | `Display`, `Hide` | With an `mq` |
 | `UnistylesRuntime.setTheme`, `updateTheme`, `setAdaptiveThemes`, `getTheme` | |
-| `UnistylesRuntime.themeName`, `hasAdaptiveThemes`, `colorScheme`, `breakpoint`, `breakpoints`, `screen`, `isPortrait`, `isLandscape`, `insets` | |
+| `UnistylesRuntime.themeName`, `hasAdaptiveThemes`, `colorScheme`, `breakpoint`, `breakpoints`, `isPortrait`, `isLandscape` | |
 | Types `UnistylesThemes`, `UnistylesBreakpoints`, `UnistylesVariants`, `UnistylesValues`, `UnistylesMiniRuntime`, `AppTheme`, `AppThemeName`, `AppBreakpoint` | Augment `'unistyles'` instead of `'react-native-unistyles'` |
 
 ## 2. Same name, different behavior
@@ -35,7 +35,7 @@ Change the import to `'unistyles'` and nothing else.
 | `rt.insets`, in a StyleSheet and in `useUnistyles()` | The insets of the screen the component is on, not of the window. `rt.insets.ime` is the keyboard of that screen |
 | `UnistylesRuntime.insets`, `UnistylesRuntime.screen` | `screen` is the size of the window (Android), or of the biggest screen with mounted Unistyles components (iOS). `insets` are those of the biggest screen |
 | Styles from `StyleSheet.create` | Opaque references. No values can be read from them, and they can't be spread |
-| `withUnistyles` | Passes a Unistyles `style` on as NitroUI's `layout` and `style` props, and `ref` to the wrapped component. NitroUI's `View`, `Text` and `Image` get the properties of their kind, any other component gets all of them as props. A `style` from the mappings, from `uniProps` and from the props add up, and a prop the mappings provide is optional. There is no `contentContainerStyle` mapping, NitroUI has `ScrollViewContent` instead |
+| `withUnistyles` | Passes a Unistyles `style` on as NitroUI's `layout` and `style` props, and `ref` to the wrapped component. NitroUI's `View`, `Text` and `Image` get the properties of their kind, any other component gets all of them as props. A `style` from the mappings, from `uniProps` and from the props add up, and a prop the mappings provide is optional. Other props are not merged deeply: an object from the props replaces the one from the mappings (`options={{ b: 2 }}` drops a mapped `options.a`), so pass the whole object. There is no `contentContainerStyle` mapping, NitroUI has `ScrollViewContent` instead |
 | Changes to layout (paddings, sizes, font sizes) | A component in each root that renders nothing commits, so NitroUI lays the views out. Your components don't re-render. Appearance changes commit nothing |
 
 ## 3. Removed, with a replacement
@@ -117,9 +117,15 @@ contentContainerStyle|SafeAreaView|KeyboardAvoidingView|Pressable|Touchable
 style=\{\(\{\s*pressed
 ```
 
-Not caught by the compiler, search for them at the end as well:
+Not caught by the compiler, search for them at the end as well. A StyleSheet can have any name, so list the names first:
 
 ```
-\.\.\.\s*\w*[sS]tyles\.
-^\s*\w*[sS]tyles\.useVariants\(
+(\w+)\s*=\s*StyleSheet\.create
+```
+
+Then, for each name (here `sheet`), search for a spread of one of its styles, and for every `useVariants` call. A call whose result is not used does nothing, also after an `if` on the same line:
+
+```
+\.\.\.\s*sheet\.
+sheet\.useVariants\(
 ```

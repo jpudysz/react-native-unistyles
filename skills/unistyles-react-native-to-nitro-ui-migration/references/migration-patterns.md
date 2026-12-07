@@ -210,6 +210,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   screen: {
     flex: 1,
     paddingTop: rt.insets.top,
+    // `ime` is the part of the keyboard above the bottom inset: the sum is the keyboard's height
     paddingBottom: rt.insets.bottom + rt.insets.ime, // follows the keyboard, no re-render
     paddingLeft: rt.insets.left,
     paddingRight: rt.insets.right,

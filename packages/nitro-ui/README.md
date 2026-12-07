@@ -118,6 +118,7 @@ Turn `compat` on in the configuration and in the types:
 ```ts
 StyleSheet.configure({
   themes: { light: lightTheme, dark: darkTheme },
+  breakpoints,
   settings: { adaptiveThemes: true, mode: 'compat' },
 })
 
