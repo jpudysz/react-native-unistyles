@@ -208,6 +208,13 @@ class HostInstance extends Tracked {
     }
 }
 
+const retainLater = (instance: HostInstance) =>
+    queueMicrotask(() => {
+        if (instance.mounted) {
+            instance.retain(instance.scope.controller)
+        }
+    })
+
 const hostInstances = new WeakMap<object, HostInstance>()
 
 // The setter of the `uni` prop. NitroUI calls it when it creates the view and when a commit brings a new
@@ -232,8 +239,9 @@ export const commitHost = (view: object, frame: HostFrame) => {
         instance.scope = frame.scope
 
         if (instance.mounted) {
-            // the view moved to another screen, or into a scoped theme
-            instance.retain(frame.scope.controller)
+            // the view moved to another screen, or into a scoped theme. Retaining a screen can update other
+            // views, so it waits until React is done with this commit.
+            retainLater(instance)
         }
     }
 

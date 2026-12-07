@@ -209,6 +209,9 @@ export const mountComponent = (getStyle: () => Layer | Array<Layer>, options: Co
                 instance.mountEffect()
             }
         }
+
+        // the layout effect
+        instance.afterCommit({ scope, userRef: undefined })
     }
 
     const scheduled = () => rerender()

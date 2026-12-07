@@ -1,7 +1,15 @@
 // Hooks and components running in real React, over NitroUI's real host code and fake native views.
 // See react/preload.ts for how that is set up.
 import { beforeEach, describe, expect, it } from 'bun:test'
-import { Activity, createElement as h, Fragment, type ReactNode, useLayoutEffect, useState } from 'react'
+import {
+    Activity,
+    createElement as h,
+    Fragment,
+    type ReactNode,
+    useInsertionEffect,
+    useLayoutEffect,
+    useState,
+} from 'react'
 
 import { state } from '../core/state'
 import {
@@ -419,6 +427,41 @@ describe('ScopedTheme', () => {
 
         expect(kept?.state.background).toBe(BLACK)
         expect(reset?.state.background).toBe(WHITE)
+    })
+})
+
+describe('the ref of a wrapped component', () => {
+    it('is called once React is done with the views of the commit', async () => {
+        // set by an insertion effect that comes after the component in the tree: true once all of them ran
+        let viewsDone = false
+        const calls: Array<{ view: unknown; viewsDone: boolean }> = []
+        const firstRef = (view: unknown) => void calls.push({ view, viewsDone })
+        const secondRef = (view: unknown) => void calls.push({ view, viewsDone })
+        let swap: () => void = () => {}
+        const Later = () => {
+            useInsertionEffect(() => {
+                viewsDone = true
+            })
+
+            return null
+        }
+        const App = () => {
+            const [swapped, set] = useState(false)
+
+            swap = () => set(true)
+
+            return h(Fragment, null, h(ScrollView, { ref: swapped ? secondRef : firstRef }), h(Later))
+        }
+
+        await mountApp(h(App))
+        calls.length = 0
+        viewsDone = false
+        swap()
+        await settle()
+
+        expect(calls.map((call) => call.viewsDone)).toEqual([true, true])
+        expect(calls[0]?.view).toBeNull()
+        expect(calls[1]?.view).not.toBeNull()
     })
 })
 

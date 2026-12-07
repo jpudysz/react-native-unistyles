@@ -32,6 +32,8 @@ export const useUnistylesProps = (
 
     // after React has updated the view and before NitroUI lays it out
     useInsertionEffect(() => instance.commitFrame(frame), [frame])
+    // the user's ref and what can make a component render, once React is done with the views
+    useLayoutEffect(() => instance.afterCommit(frame), [frame])
 
     return instance
 }

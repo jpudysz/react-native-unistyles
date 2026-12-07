@@ -179,19 +179,33 @@ export class Instance extends Tracked {
     }
 
     // Called when React commits a new frame (an insertion effect).
+    // Only writes to the view: React is still changing the views, and nothing here may run the app's
+    // code or schedule a render. The rest waits for afterCommit.
     commitFrame(frame: Frame) {
         commit(this, frame.input, frame.scope, frame.resolved, frame.epoch)
+    }
 
+    // Called after React attached the refs of the commit (a layout effect).
+    afterCommit(frame: Pick<Frame, 'scope' | 'userRef'>) {
         if (frame.userRef !== this.userRef) {
             this.userRef = frame.userRef
             this.syncUserRef()
         }
 
+        if (!this.mounted) {
+            return
+        }
+
         const controller = frame.scope.controller
 
-        if (this.mounted && controller !== this.retained) {
+        if (controller !== this.retained) {
             // the component moved to another screen
             this.retain(controller)
+        }
+
+        if (this.view === null && this.epoch !== epoch) {
+            // rendered with values that are out of date by now, and nothing asked it to render again
+            refresh(this)
         }
     }
 
@@ -437,14 +451,10 @@ export const commit = (instance: Instance, input: Input, scope: Scope, resolved:
     if (view === null) {
         // The first commit (React has written `now`, and `mount` catches up with anything that changed
         // since the render), or a component without a view.
+        // afterCommit renders it again if a change came after the render
         instance.actual = now
         instance.mask = resolved.mask
         instance.epoch = renderEpoch
-
-        if (instance.mounted && renderEpoch !== epoch) {
-            // rendered with values that are out of date by now, and nothing asked it to render again
-            refresh(instance)
-        }
 
         return
     }
