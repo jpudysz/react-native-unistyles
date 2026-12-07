@@ -1,7 +1,7 @@
 // JSX attributes and children as the JavaScript React would get for them. The parser leaves JSX text
 // and attribute strings undecoded, so character references are decoded here, the way oxc does.
 
-import { type Node, sourceOf, walk } from './ast'
+import { forEachChild, isFunction, type Node, sourceOf, walk } from './ast'
 import { ENTITIES } from './entities'
 
 const MAX_CODE_POINT = 0x10ffff
@@ -116,6 +116,37 @@ export const attributeValue = (code: string, attribute: Node): string | undefine
     return `(${sourceOf(code, value)})`
 }
 
+const EFFECTS = new Set([
+    'AssignmentExpression',
+    'AwaitExpression',
+    'CallExpression',
+    'ImportExpression',
+    'NewExpression',
+    'TaggedTemplateExpression',
+    'UpdateExpression',
+    'YieldExpression',
+])
+
+// An attribute value that only reads: evaluating it earlier or later gives the same, unless something
+// else changes what it reads. A function written in place counts, its body runs later.
+export const onlyReads = (value: Node | null | undefined) => {
+    let reads = true
+
+    const visit = (node: Node) => {
+        if (EFFECTS.has(node.type) || (node.type === 'UnaryExpression' && node.operator === 'delete')) {
+            reads = false
+        } else if (!isFunction(node)) {
+            forEachChild(node, visit)
+        }
+    }
+
+    if (value) {
+        visit(value)
+    }
+
+    return reads
+}
+
 export const containsJSX = (node: Node | null | undefined) => {
     let found = false
 
@@ -128,7 +159,7 @@ export const containsJSX = (node: Node | null | undefined) => {
     return found
 }
 
-// A child that `childrenValue` can turn into JavaScript: plain text, or an expression without JSX in it.
+// A child the fast path can turn into the `text` prop: plain text, or an expression without JSX in it.
 export const isSimpleTextChild = (child: Node) => {
     if (child.type === 'JSXText') {
         return isPlainText(child.value)
@@ -137,25 +168,9 @@ export const isSimpleTextChild = (child: Node) => {
     return child.type === 'JSXExpressionContainer' && !containsJSX(child.expression)
 }
 
-const childValue = (code: string, child: Node) => {
-    if (child.type !== 'JSXText') {
-        return expressionOf(code, child)
-    }
-
+// What a plain text child (isPlainText) gives React, or undefined when it gives nothing.
+export const textChildValue = (child: Node) => {
     const text = jsxText(decode(child.value) as string)
 
     return text === '' ? undefined : JSON.stringify(text)
-}
-
-// The children of an element made only of simple text children, as what React gives it as `children`.
-export const childrenValue = (code: string, element: Node) => {
-    const parts = element.children
-        .map((child: Node) => childValue(code, child))
-        .filter((part: string | undefined) => part !== undefined)
-
-    if (parts.length === 0) {
-        return undefined
-    }
-
-    return parts.length === 1 ? parts[0] : `[${parts.join(', ')}]`
 }

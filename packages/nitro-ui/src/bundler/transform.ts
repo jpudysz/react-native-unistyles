@@ -14,7 +14,7 @@ import {
     sourceOf,
     walk,
 } from './ast'
-import { attributeValue, childrenValue, containsJSX, decode, isSimpleTextChild } from './jsx'
+import { attributeValue, containsJSX, decode, isSimpleTextChild, onlyReads, textChildValue } from './jsx'
 
 // What the bundler plugin does to a parsed module:
 //
@@ -529,7 +529,53 @@ const isTaken = (name: string, kind: Kind) =>
 // nothing in what it copies that the plugin changes too.
 const isFast = (element: Node, kind: Kind) =>
     element.openingElement.attributes.every((attribute: Node) => isFastAttribute(attribute, kind)) &&
+    keepsOrder(element.openingElement.attributes, kind) &&
     (kind !== 'Text' || element.children.every(isSimpleTextChild))
+
+// Where a taken prop goes in what replaces them: `uni={frame(kind, style, layout, typography({ ... }))}`,
+// then `ref={...}`.
+const argumentIndex = (name: string) => {
+    if (name === 'style') {
+        return 0
+    }
+
+    if (name === 'layout') {
+        return 1
+    }
+
+    return name === 'ref' ? 3 : 2
+}
+
+// The taken props are replaced where the last of them was, so the props between them run after them,
+// and they run in the order of the arguments. That is the same as before unless something that changes
+// state is moved past something else.
+const keepsOrder = (attributes: Array<Node>, kind: Kind) => {
+    const isTakenAttribute = (attribute: Node) => isTaken(attribute.name.name, kind)
+    const first = attributes.findIndex(isTakenAttribute)
+    const last = attributes.findLastIndex(isTakenAttribute)
+
+    if (first === -1) {
+        return true
+    }
+
+    const span = attributes.slice(first, last + 1)
+    const taken = span.filter(isTakenAttribute)
+
+    // the last one wins, and every one of them runs
+    if (new Set(taken.map((attribute) => attribute.name.name)).size !== taken.length) {
+        return false
+    }
+    const after = [
+        ...span.filter((attribute) => !isTakenAttribute(attribute)),
+        ...taken.toSorted((a, b) => argumentIndex(a.name.name) - argumentIndex(b.name.name)),
+    ]
+
+    if (after.every((attribute, index) => attribute === span[index])) {
+        return true
+    }
+
+    return span.filter((attribute) => !onlyReads(attribute.value)).length <= 1
+}
 
 const isFastAttribute = (attribute: Node, kind: Kind) => {
     if (attribute.type !== 'JSXAttribute' || attribute.name.type !== 'JSXIdentifier') {
@@ -602,61 +648,150 @@ const arrowOf = (code: string, fn: Node) => {
 // The `/` of `/>`, also with whitespace or a comment before it.
 const selfClosingSlash = (code: string, opening: Node) => code.lastIndexOf('/', opening.end - 1)
 
+// A piece of what replaces an element's props: text, or an expression of the code that is moved there,
+// so the source map still points to where it was written.
+type Part = string | Node
+
+const valueParts = (code: string, attribute: Node): Array<Part> => {
+    const value = attribute.value
+
+    if (value?.type === 'JSXExpressionContainer') {
+        return value.expression.type === 'JSXEmptyExpression' ? ['undefined'] : ['(', value.expression, ')']
+    }
+
+    // isFast made sure it decodes
+    return [attributeValue(code, attribute) as string]
+}
+
+// Removes an attribute, apart from the expression in it, which valueParts moves.
+const removeAttribute = (output: MagicString, attribute: Node) => {
+    const expression = attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : undefined
+
+    if (expression === undefined || expression.type === 'JSXEmptyExpression') {
+        output.remove(attribute.start, attribute.end)
+
+        return
+    }
+
+    output.remove(attribute.start, expression.start)
+    output.remove(expression.end, attribute.end)
+}
+
+// Writes the parts at `index`. Text goes with the expression after it, or before it for the last one,
+// so it moves with them.
+const writeParts = (output: MagicString, index: number, parts: Array<Part>) => {
+    let text = ''
+    let previous: Node | undefined
+
+    for (const part of parts) {
+        if (typeof part === 'string') {
+            text += part
+
+            continue
+        }
+
+        if (text !== '') {
+            output.prependRight(part.start, text)
+            text = ''
+        }
+
+        output.move(part.start, part.end, index)
+        previous = part
+    }
+
+    if (text === '') {
+        return
+    }
+
+    if (previous === undefined) {
+        output.appendLeft(index, text)
+    } else {
+        output.appendLeft(previous.end, text)
+    }
+}
+
 const compileElement = (code: string, output: MagicString, { element, kind }: Planned) => {
     const opening = element.openingElement
-    const { style, layout, ref, typography } = takeUnistylesProps(code, output, opening, kind)
-    const textStyle = typography.length > 0 ? `${TYPOGRAPHY}({ ${typography.join(', ')} })` : 'undefined'
-    const props = [
-        `uni={${FRAME}(${JSON.stringify(kind)}, ${style}, ${layout}, ${textStyle}, ${SCOPE})}`,
-        `ref={${ref === undefined ? HOST_REF : `${REF_FOR}(${ref})`}}`,
+    const taken = opening.attributes.filter((attribute: Node) => isTaken(attribute.name.name, kind))
+    const valueOf = (name: string): Array<Part> => {
+        const attribute = taken.find((candidate: Node) => candidate.name.name === name)
+
+        return attribute === undefined ? ['undefined'] : valueParts(code, attribute)
+    }
+    const typography = taken.filter((attribute: Node) => argumentIndex(attribute.name.name) === 2)
+    const ref = taken.find((attribute: Node) => attribute.name.name === 'ref')
+    const parts: Array<Part> = [
+        `uni={${FRAME}(${JSON.stringify(kind)}, `,
+        ...valueOf('style'),
+        ', ',
+        ...valueOf('layout'),
     ]
+
+    if (typography.length === 0) {
+        parts.push(', undefined')
+    } else {
+        parts.push(`, ${TYPOGRAPHY}({ `)
+
+        for (const [index, attribute] of typography.entries()) {
+            parts.push(index === 0 ? '' : ', ', `${attribute.name.name}: `, ...valueParts(code, attribute))
+        }
+
+        parts.push(' })')
+    }
+
+    parts.push(`, ${SCOPE})} ref={`)
+    parts.push(...(ref === undefined ? [HOST_REF] : [`${REF_FOR}(`, ...valueParts(code, ref), ')']), '}')
 
     output.overwrite(opening.name.start, opening.name.end, HOST_TYPE[kind])
 
+    for (const attribute of taken) {
+        removeAttribute(output, attribute)
+    }
+
+    // where the last of them was, or after the name
+    writeParts(output, taken.at(-1)?.end ?? opening.name.end, taken.length === 0 ? [' ', ...parts] : parts)
+
     if (kind === 'Text') {
-        const text = childrenValue(code, element)
-
-        if (text !== undefined) {
-            props.push(`text={${text}}`)
-        }
-
-        // the children are the `text` now, so the element closes itself
-        const close = opening.selfClosing ? selfClosingSlash(code, opening) : opening.end - 1
-
-        output.overwrite(close, element.end, ` ${props.join(' ')} />`)
-    } else if (opening.selfClosing) {
-        output.overwrite(selfClosingSlash(code, opening), opening.end, ` ${props.join(' ')} />`)
-    } else {
-        output.overwrite(opening.end - 1, opening.end, ` ${props.join(' ')}>`)
+        compileTextChildren(code, output, element)
+    } else if (!opening.selfClosing) {
         output.overwrite(element.closingElement.name.start, element.closingElement.name.end, HOST_TYPE[kind])
     }
 }
 
-// Removes the props Unistyles resolves from the element and returns their values; the others stay.
-const takeUnistylesProps = (code: string, output: MagicString, opening: Node, kind: Kind) => {
-    const props = { style: 'undefined', layout: 'undefined', ref: undefined as string | undefined }
-    const typography: Array<string> = []
+// The children of a Text become its `text` prop, in place, and the element closes itself.
+const compileTextChildren = (code: string, output: MagicString, element: Node) => {
+    const opening = element.openingElement
 
-    for (const attribute of opening.attributes) {
-        const name: string = attribute.name.name
-
-        if (!isTaken(name, kind)) {
-            continue
-        }
-
-        // isFast made sure it decodes
-        const value = attributeValue(code, attribute) as string
-
-        if (name === 'style' || name === 'layout' || name === 'ref') {
-            props[name] = value
-        } else {
-            typography.push(`${name}: ${value}`)
-        }
-
-        output.remove(attribute.start, attribute.end)
+    if (opening.selfClosing) {
+        return
     }
 
-    return { ...props, typography }
+    const children = element.children.filter((child: Node) =>
+        child.type === 'JSXText' ? textChildValue(child) !== undefined : child.expression.type !== 'JSXEmptyExpression',
+    )
+    const isArray = children.length > 1
+    let index = opening.end - 1
+
+    if (children.length === 0) {
+        output.overwrite(index, element.end, ' />')
+
+        return
+    }
+
+    for (const [position, child] of children.entries()) {
+        const separator = position === 0 ? ` text={${isArray ? '[' : ''}` : ', '
+
+        if (child.type === 'JSXText') {
+            output.overwrite(index, child.end, `${separator}${textChildValue(child) as string}`)
+        } else {
+            output.overwrite(index, child.expression.start, `${separator}(`)
+            output.overwrite(child.expression.end, child.end, ')')
+        }
+
+        index = child.end
+    }
+
+    output.overwrite(index, element.end, `${isArray ? ']' : ''}} />`)
 }
 
 const attributeName = (attribute: Node) =>

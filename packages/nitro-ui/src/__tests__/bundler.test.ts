@@ -108,6 +108,54 @@ describe('the elements a component returns', () => {
     })
 })
 
+describe('the props of a compiled element', () => {
+    it('are replaced where the last prop Unistyles takes was, so the others keep their order', () => {
+        expect(squash(body(`${IMPORTS}const A = () => <View onPress={a()} style={s.b(1)} id={c()} />`))).toContain(
+            '<__UnistylesView onPress={a()} uni={__unistylesFrame("View", (s.b(1)), undefined, undefined, __unistylesScope)} ref={__unistylesHostRef} id={c()} />',
+        )
+    })
+
+    it('may run in another order when no more than one of them changes anything', () => {
+        expect(
+            squash(body(`${IMPORTS}const A = () => <Text fontSize={size} onPress={go} style={s.t(1)}>a</Text>`)),
+        ).toContain(
+            '<__UnistylesText onPress={go} uni={__unistylesFrame("Text", (s.t(1)), undefined, __unistylesTypography({ fontSize: (size) }), __unistylesScope)} ref={__unistylesHostRef} text={"a"} />',
+        )
+    })
+
+    it('go through hostProps when two that change something would run in another order', () => {
+        expect(body(`${IMPORTS}const A = () => <Text fontSize={size()} style={s.t(1)}>a</Text>`)).toContain(
+            '__unistylesHostProps("Text", { "fontSize": (size()), "style": (s.t(1)),',
+        )
+        expect(body(`${IMPORTS}const A = () => <View style={s.a(1)} onPress={log()} layout={l} />`)).toContain(
+            '__unistylesHostProps',
+        )
+        // the last one wins, and every one of them runs
+        expect(body(`${IMPORTS}const A = () => <View style={s.a} style={s.b} />`)).toContain(
+            '{ "style": (s.a), "style": (s.b), }',
+        )
+    })
+
+    it('keep the source map of the expressions they had', () => {
+        const code = `${IMPORTS}export const A = ({ title }) => (\n    <Text fontSize={20} style={s.title(1)}>\n        {title.trim()}\n    </Text>\n)`
+        const output = transformModule(code, parseAst(code, { lang: 'tsx' }) as unknown as Node, OPTIONS)
+        const generated = output?.toString() ?? ''
+        const map = output?.generateDecodedMap({ hires: true }).mappings ?? []
+        const original = (needle: string) => {
+            const lines = generated.split('\n')
+            const line = lines.findIndex((text) => text.includes(needle))
+            const column = (lines[line] as string).indexOf(needle)
+            const segment = map[line]?.find(([generatedColumn]) => generatedColumn === column)
+            const [, , sourceLine = -1, sourceColumn = -1] = segment ?? []
+
+            return code.split('\n')[sourceLine]?.slice(sourceColumn, sourceColumn + needle.length)
+        }
+
+        expect(original('s.title(1)')).toBe('s.title(1)')
+        expect(original('title.trim()')).toBe('title.trim()')
+    })
+})
+
 describe('the elements a list callback returns', () => {
     it('become NitroUI views, with the scope of the component', () => {
         const output = body(
