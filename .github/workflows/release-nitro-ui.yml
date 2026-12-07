@@ -1,0 +1,295 @@
+name: Release Unistyles for NitroUI
+
+# Publishes packages/nitro-ui as `unistyles` on npm. react-native-unistyles has its own release.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (skip actual publish)'
+        required: true
+        type: boolean
+        default: true
+      npm_tag:
+        description: 'NPM tag (e.g., latest, alpha, next)'
+        required: true
+        type: string
+        default: 'latest'
+      version:
+        description: 'Version override (optional, e.g., 0.1.0, or "auto" to auto-increment)'
+        required: false
+        type: string
+        default: 'auto'
+
+env:
+  PACKAGE_DIR: packages/nitro-ui
+  # tags of this package are `unistyles@<version>`, react-native-unistyles keeps `v<version>`
+  TAG_PREFIX: unistyles@
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Release only from main
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "❌ A release pushes the version bump to main, run it from main (got ${{ github.ref }})"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check formatting and lint
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: bun run check:ci
+
+      - name: Type check
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: bun run typecheck
+
+      - name: Run tests
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: bun run test
+
+      - name: Determine version
+        id: determine_version
+        run: |
+          PACKAGE_JSON="$PACKAGE_DIR/package.json"
+          PACKAGE_NAME=$(node -p "require('./$PACKAGE_JSON').name")
+          CURRENT_VERSION=$(node -p "require('./$PACKAGE_JSON').version")
+          VERSION_INPUT="${{ inputs.version }}"
+
+          set_version() {
+            node -e "
+              const fs = require('fs')
+              const file = process.argv[1]
+              const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+              json.version = process.argv[2]
+              fs.writeFileSync(file, JSON.stringify(json, null, 2) + '\n')
+            " "$PACKAGE_JSON" "$1"
+          }
+
+          if [ "$VERSION_INPUT" = "auto" ] || [ -z "$VERSION_INPUT" ]; then
+            if npm view "$PACKAGE_NAME@$CURRENT_VERSION" version 2>/dev/null | grep -q .; then
+              echo "⚠️ Version $CURRENT_VERSION is already published, auto-incrementing..."
+
+              # 0.1.0-alpha.1 -> 0.1.0-alpha.2, 0.1.0 -> 0.1.1
+              if [[ $CURRENT_VERSION =~ ^(.+)-(alpha|beta|rc)\.([0-9]+)$ ]]; then
+                NEW_VERSION="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+              elif [[ $CURRENT_VERSION =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+                NEW_VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+              else
+                echo "❌ Unable to parse version format: $CURRENT_VERSION"
+                exit 1
+              fi
+
+              echo "Incrementing version: $CURRENT_VERSION -> $NEW_VERSION"
+              set_version "$NEW_VERSION"
+              echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+              echo "version_changed=true" >> $GITHUB_OUTPUT
+            else
+              echo "✅ Version $CURRENT_VERSION is not yet published, using as-is"
+              echo "version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+              echo "version_changed=false" >> $GITHUB_OUTPUT
+            fi
+          elif [ "$VERSION_INPUT" = "$CURRENT_VERSION" ]; then
+            echo "Using version from package.json: $CURRENT_VERSION"
+            echo "version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+            echo "version_changed=false" >> $GITHUB_OUTPUT
+          else
+            echo "Using specified version: $VERSION_INPUT"
+            set_version "$VERSION_INPUT"
+            echo "version=$VERSION_INPUT" >> $GITHUB_OUTPUT
+            echo "version_changed=true" >> $GITHUB_OUTPUT
+          fi
+
+          echo "package_name=$PACKAGE_NAME" >> $GITHUB_OUTPUT
+
+      - name: Check if version already published
+        id: check_published
+        run: |
+          PACKAGE_NAME="${{ steps.determine_version.outputs.package_name }}"
+          VERSION="${{ steps.determine_version.outputs.version }}"
+
+          if npm view "$PACKAGE_NAME@$VERSION" version 2>/dev/null | grep -q .; then
+            echo "published=true" >> $GITHUB_OUTPUT
+            echo "⚠️ Version $VERSION is already published to NPM"
+          else
+            echo "published=false" >> $GITHUB_OUTPUT
+            echo "✅ Version $VERSION is not yet published"
+          fi
+
+      - name: Generate release notes
+        id: release_notes
+        run: |
+          VERSION="${{ steps.determine_version.outputs.version }}"
+          PREV_TAG=$(git describe --tags --abbrev=0 --match "${TAG_PREFIX}*" 2>/dev/null || echo "")
+
+          # only the commits that changed this package
+          if [ -z "$PREV_TAG" ]; then
+            echo "No previous tag found, using all commits of $PACKAGE_DIR"
+            git log --pretty=format:"%s (%h)" --no-merges -- "$PACKAGE_DIR" > commits.txt
+          else
+            echo "Generating changelog from $PREV_TAG to HEAD"
+            git log "$PREV_TAG..HEAD" --pretty=format:"%s (%h)" --no-merges -- "$PACKAGE_DIR" > commits.txt
+          fi
+          # git log ends without a newline, read would skip the last commit
+          echo "" >> commits.txt
+
+          touch features.txt fixes.txt docs.txt chores.txt refactors.txt others.txt
+
+          while IFS= read -r commit; do
+            [ -z "$commit" ] && continue
+
+            if [[ $commit =~ ^feat(\(|:) ]]; then
+              echo "- $commit" >> features.txt
+            elif [[ $commit =~ ^fix(\(|:) ]]; then
+              echo "- $commit" >> fixes.txt
+            elif [[ $commit =~ ^docs?(\(|:) ]]; then
+              echo "- $commit" >> docs.txt
+            elif [[ $commit =~ ^chore(\(|:) ]]; then
+              echo "- $commit" >> chores.txt
+            elif [[ $commit =~ ^refactor(\(|:) ]]; then
+              echo "- $commit" >> refactors.txt
+            else
+              echo "- $commit" >> others.txt
+            fi
+          done < commits.txt
+
+          echo "## What's Changed" > release_notes.txt
+          echo "" >> release_notes.txt
+
+          section() {
+            if [ -s "$2" ]; then
+              echo "### $1" >> release_notes.txt
+              echo "" >> release_notes.txt
+              cat "$2" >> release_notes.txt
+              echo "" >> release_notes.txt
+            fi
+          }
+
+          section "✨ Features" features.txt
+          section "🐛 Bug Fixes" fixes.txt
+          section "♻️ Refactors" refactors.txt
+          section "📚 Documentation" docs.txt
+          section "🧹 Chores" chores.txt
+          section "📦 Other Changes" others.txt
+
+          if [ -n "$PREV_TAG" ]; then
+            echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG_PREFIX}${VERSION}" >> release_notes.txt
+          fi
+
+          rm -f commits.txt features.txt fixes.txt docs.txt chores.txt refactors.txt others.txt
+
+          echo "notes_file=release_notes.txt" >> $GITHUB_OUTPUT
+
+      - name: Commit version bump (if version was updated)
+        if: ${{ steps.determine_version.outputs.version_changed == 'true' && !inputs.dry_run }}
+        run: |
+          git add "$PACKAGE_DIR/package.json"
+          git commit -m "chore(nitro-ui): bump version to ${{ steps.determine_version.outputs.version }}" || echo "No changes to commit"
+          git push origin HEAD:main
+
+      - name: Create Git tag
+        if: ${{ !inputs.dry_run }}
+        run: |
+          TAG="${TAG_PREFIX}${{ steps.determine_version.outputs.version }}"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
+      - name: Publish to NPM (Dry Run)
+        if: ${{ inputs.dry_run }}
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: |
+          echo "🔍 DRY RUN MODE - Would publish with:"
+          echo "  Package: ${{ steps.determine_version.outputs.package_name }}"
+          echo "  Version: ${{ steps.determine_version.outputs.version }}"
+          echo "  Tag: ${{ inputs.npm_tag }}"
+          echo "  Already published: ${{ steps.check_published.outputs.published }}"
+          npm pack --dry-run
+
+      - name: Publish to NPM
+        if: ${{ !inputs.dry_run && steps.check_published.outputs.published == 'false' }}
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: npm publish --tag ${{ inputs.npm_tag }} --provenance --access public
+
+      - name: Create GitHub Release (Dry Run)
+        if: ${{ inputs.dry_run }}
+        run: |
+          echo "🔍 DRY RUN MODE - Would create GitHub release:"
+          echo "  Tag: ${TAG_PREFIX}${{ steps.determine_version.outputs.version }}"
+          echo ""
+          echo "Release notes:"
+          cat ${{ steps.release_notes.outputs.notes_file }}
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.determine_version.outputs.version }}"
+          PRERELEASE=""
+
+          if [[ $VERSION == *-* ]] || [ "${{ inputs.npm_tag }}" != "latest" ]; then
+            PRERELEASE="--prerelease"
+          fi
+
+          # --latest=false: the repository's latest release stays the one of react-native-unistyles
+          gh release create "${TAG_PREFIX}${VERSION}" \
+            --title "Unistyles for NitroUI ${VERSION}" \
+            --notes-file ${{ steps.release_notes.outputs.notes_file }} \
+            --verify-tag \
+            --latest=false \
+            $PRERELEASE
+
+      - name: Summary
+        run: |
+          PACKAGE_NAME="${{ steps.determine_version.outputs.package_name }}"
+          VERSION="${{ steps.determine_version.outputs.version }}"
+
+          echo "## Release Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Package:** $PACKAGE_NAME" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version:** $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "- **NPM Tag:** ${{ inputs.npm_tag }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Dry Run:** ${{ inputs.dry_run }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Already Published:** ${{ steps.check_published.outputs.published }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ inputs.dry_run }}" == "true" ]; then
+            echo "### ℹ️ This was a dry run - no changes were published" >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ steps.check_published.outputs.published }}" == "true" ]; then
+            echo "### ⚠️ Version already published - skipped NPM publish" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "### ✅ Package published successfully!" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "- NPM: https://www.npmjs.com/package/$PACKAGE_NAME/v/$VERSION" >> $GITHUB_STEP_SUMMARY
+            echo "- GitHub: https://github.com/${{ github.repository }}/releases/tag/${TAG_PREFIX}${VERSION}" >> $GITHUB_STEP_SUMMARY
+          fi

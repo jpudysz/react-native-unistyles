@@ -134,7 +134,7 @@ jobs:
         id: release_notes
         run: |
           VERSION="${{ steps.determine_version.outputs.version }}"
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "")
 
           # Get commits and save to temp file
           if [ -z "$PREV_TAG" ]; then
