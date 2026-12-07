@@ -92,15 +92,24 @@ const exportedNames = (program: Node) => {
     const names = new Set<string>()
 
     for (const statement of program.body) {
-        if (statement.type !== 'ExportNamedDeclaration') {
+        // a type is gone at runtime, it claims no value
+        if (statement.type !== 'ExportNamedDeclaration' || statement.exportKind === 'type') {
             continue
         }
 
         for (const specifier of statement.specifiers ?? []) {
+            if (specifier.exportKind === 'type') {
+                continue
+            }
+
             names.add(specifier.exported.type === 'Identifier' ? specifier.exported.name : specifier.exported.value)
         }
 
         const declaration = statement.declaration
+
+        if (declaration?.declare === true || /^TS(TypeAlias|Interface)Declaration$/.test(declaration?.type ?? '')) {
+            continue
+        }
 
         if (declaration?.id?.type === 'Identifier') {
             names.add(declaration.id.name)

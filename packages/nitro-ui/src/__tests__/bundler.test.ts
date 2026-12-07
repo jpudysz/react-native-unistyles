@@ -333,6 +333,12 @@ describe('the module around them', () => {
         expect(
             compile(`export * from 'nitro-ui-renderer'\nexport { registerApp, renderRoot } from './mine'`),
         ).toBeUndefined()
+        // a type is gone at runtime: the value still comes from Unistyles
+        expect(
+            compile(
+                `export * from 'nitro-ui-renderer';\nexport type { renderRoot } from './types'\nexport { type registerApp } from './types'`,
+            ),
+        ).toContain('export { registerApp, renderRoot } from "/unistyles/root.ts";')
     })
 })
 
