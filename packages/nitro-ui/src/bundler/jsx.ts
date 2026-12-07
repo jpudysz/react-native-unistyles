@@ -1,7 +1,7 @@
 // JSX attributes and children as the JavaScript React would get for them. The parser leaves JSX text
 // and attribute strings undecoded, so character references are decoded here, the way oxc does.
 
-import { forEachChild, isFunction, type Node, sourceOf, walk } from './ast'
+import { isFunction, type Node, sourceOf, walk } from './ast'
 import { ENTITIES } from './entities'
 
 const MAX_CODE_POINT = 0x10ffff
@@ -116,36 +116,30 @@ export const attributeValue = (code: string, attribute: Node): string | undefine
     return `(${sourceOf(code, value)})`
 }
 
-const EFFECTS = new Set([
-    'AssignmentExpression',
-    'AwaitExpression',
-    'CallExpression',
-    'ImportExpression',
-    'NewExpression',
-    'TaggedTemplateExpression',
-    'UpdateExpression',
-    'YieldExpression',
-])
-
-// An attribute value that only reads: evaluating it earlier or later gives the same, unless something
-// else changes what it reads. A function written in place counts, its body runs later.
-export const onlyReads = (value: Node | null | undefined) => {
-    let reads = true
-
-    const visit = (node: Node) => {
-        if (EFFECTS.has(node.type) || (node.type === 'UnaryExpression' && node.operator === 'delete')) {
-            reads = false
-        } else if (!isFunction(node)) {
-            forEachChild(node, visit)
-        }
+// An attribute value that gives the same wherever it is evaluated, and runs nothing: a literal or a
+// function written in place.
+export const isConstant = (value: Node | null | undefined) => {
+    if (value === null || value === undefined || value.type === 'Literal') {
+        return true
     }
 
-    if (value) {
-        visit(value)
+    if (value.type !== 'JSXExpressionContainer') {
+        return false
     }
 
-    return reads
+    const expression = value.expression
+
+    return (
+        expression.type === 'Literal' ||
+        expression.type === 'JSXEmptyExpression' ||
+        isFunction(expression) ||
+        (expression.type === 'TemplateLiteral' && expression.expressions.length === 0)
+    )
 }
+
+// A variable: it runs nothing, but sees what other code changed. A property read can run a getter.
+export const isVariable = (value: Node | null | undefined) =>
+    value?.type === 'JSXExpressionContainer' && value.expression.type === 'Identifier'
 
 export const containsJSX = (node: Node | null | undefined) => {
     let found = false

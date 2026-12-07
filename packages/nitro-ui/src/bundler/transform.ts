@@ -14,7 +14,7 @@ import {
     sourceOf,
     walk,
 } from './ast'
-import { attributeValue, containsJSX, decode, isSimpleTextChild, onlyReads, textChildValue } from './jsx'
+import { attributeValue, containsJSX, decode, isSimpleTextChild, isConstant, isVariable, textChildValue } from './jsx'
 
 // What the bundler plugin does to a parsed module:
 //
@@ -83,12 +83,46 @@ const valueImports = (program: Node, source: string): Array<Node> =>
             statement.source.value === source,
     )
 
+// What goes after a statement the plugin adds code after: a statement without its `;` ends there only
+// at a line break.
+const separatorAfter = (code: string, statement: Node) => (code[statement.end - 1] === ';' ? ' ' : ';\n')
+
+// The names a module exports itself, which win over the same names of an `export *`.
+const exportedNames = (program: Node) => {
+    const names = new Set<string>()
+
+    for (const statement of program.body) {
+        if (statement.type !== 'ExportNamedDeclaration') {
+            continue
+        }
+
+        for (const specifier of statement.specifiers ?? []) {
+            names.add(specifier.exported.type === 'Identifier' ? specifier.exported.name : specifier.exported.value)
+        }
+
+        const declaration = statement.declaration
+
+        if (declaration?.id?.type === 'Identifier') {
+            names.add(declaration.id.name)
+        }
+
+        for (const declarator of declaration?.declarations ?? []) {
+            if (declarator.id.type === 'Identifier') {
+                names.add(declarator.id.name)
+            }
+        }
+    }
+
+    return names
+}
+
 const redirectImports = (code: string, output: MagicString, program: Node, rootModule: string) => {
     let changed = false
+    let reexported = false
 
     for (const statement of valueImports(program, RENDERER)) {
         changed = redirectImport(code, output, statement, rootModule) || changed
-        changed = redirectNamespace(output, program, statement, rootModule) || changed
+        changed = redirectNamespace(code, output, program, statement, rootModule) || changed
     }
 
     for (const statement of program.body) {
@@ -98,10 +132,20 @@ const redirectImports = (code: string, output: MagicString, program: Node, rootM
 
         if (statement.type === 'ExportNamedDeclaration') {
             changed = redirectReexport(code, output, statement, rootModule) || changed
-        } else if (statement.type === 'ExportAllDeclaration' && statement.exported === null) {
+        } else if (statement.type === 'ExportAllDeclaration' && statement.exported === null && !reexported) {
             // a name the module exports itself wins over the same name of `export *`
-            output.appendLeft(statement.end, ` export { registerApp, renderRoot } from ${JSON.stringify(rootModule)};`)
-            changed = true
+            const claimed = exportedNames(program)
+            const ours = [...REDIRECTED].filter((name) => !claimed.has(name))
+
+            reexported = true
+
+            if (ours.length > 0) {
+                output.appendLeft(
+                    statement.end,
+                    `${separatorAfter(code, statement)}export { ${ours.join(', ')} } from ${JSON.stringify(rootModule)};`,
+                )
+                changed = true
+            }
         }
     }
 
@@ -109,7 +153,7 @@ const redirectImports = (code: string, output: MagicString, program: Node, rootM
 }
 
 // `import * as NitroUI from 'nitro-ui-renderer'`: `NitroUI.registerApp` becomes Unistyles' own.
-const redirectNamespace = (output: MagicString, program: Node, statement: Node, rootModule: string) => {
+const redirectNamespace = (code: string, output: MagicString, program: Node, statement: Node, rootModule: string) => {
     const namespace = statement.specifiers.find((specifier: Node) => specifier.type === 'ImportNamespaceSpecifier')
 
     if (namespace === undefined) {
@@ -135,7 +179,10 @@ const redirectNamespace = (output: MagicString, program: Node, statement: Node, 
     if (changed) {
         const ours = Object.entries(REDIRECTED_LOCAL).map(([imported, local]) => `${imported} as ${local}`)
 
-        output.appendLeft(statement.end, ` import { ${ours.join(', ')} } from ${JSON.stringify(rootModule)};`)
+        output.appendLeft(
+            statement.end,
+            `${separatorAfter(code, statement)}import { ${ours.join(', ')} } from ${JSON.stringify(rootModule)};`,
+        )
     }
 
     return changed
@@ -289,6 +336,17 @@ const CALLING_METHODS = new Set([
     'bind',
 ])
 
+// `a.map` and `a['map']`
+const methodName = (member: Node): string | undefined => {
+    if (!member.computed) {
+        return member.property.name
+    }
+
+    return member.property.type === 'Literal' && typeof member.property.value === 'string'
+        ? member.property.value
+        : undefined
+}
+
 // Names the module calls as plain functions: `Row(item)`, `items.map(Row)`. A function called that way
 // runs in its caller, a hook in it would be the caller's, so it is not taken for a component.
 const calledNames = (program: Node) => {
@@ -307,7 +365,7 @@ const calledNames = (program: Node) => {
             return
         }
 
-        if (callee.type !== 'MemberExpression' || callee.computed || !CALLING_METHODS.has(callee.property.name)) {
+        if (callee.type !== 'MemberExpression' || !CALLING_METHODS.has(methodName(callee) ?? '')) {
             return
         }
 
@@ -326,12 +384,46 @@ const calledNames = (program: Node) => {
     return names
 }
 
+// How the module reaches React's memo and forwardRef: the names it imports them as, and the names of
+// React itself (`React.memo`).
+type ReactWrappers = { names: Set<string>; namespaces: Set<string> }
+
+const reactWrappers = (program: Node): ReactWrappers => {
+    const wrappers: ReactWrappers = { names: new Set(), namespaces: new Set() }
+
+    for (const statement of valueImports(program, 'react')) {
+        for (const specifier of statement.specifiers) {
+            if (specifier.type !== 'ImportSpecifier') {
+                wrappers.namespaces.add(specifier.local.name)
+            } else if (WRAPPERS.has(importedValueName(specifier) ?? '')) {
+                wrappers.names.add(specifier.local.name)
+            }
+        }
+    }
+
+    return wrappers
+}
+
+const isReactWrapper = (callee: Node, wrappers: ReactWrappers) => {
+    if (callee.type === 'Identifier') {
+        return wrappers.names.has(callee.name)
+    }
+
+    return (
+        callee.type === 'MemberExpression' &&
+        callee.object.type === 'Identifier' &&
+        wrappers.namespaces.has(callee.object.name) &&
+        WRAPPERS.has(methodName(callee) ?? '')
+    )
+}
+
 const findComponents = (program: Node, hosts: Map<string, Kind>) => {
     const components: Array<Component> = []
     const called = calledNames(program)
+    const wrappers = reactWrappers(program)
 
     walk(program, (node) => {
-        const fn = componentFunction(node, called)
+        const fn = componentFunction(node, called, wrappers)
 
         if (fn === undefined || !isSyncFunction(fn)) {
             return
@@ -351,9 +443,9 @@ const findComponents = (program: Node, hosts: Map<string, Kind>) => {
 const isComponentName = (name: unknown) =>
     typeof name === 'string' && /^[A-Z]/.test(name) && !/^[A-Z0-9]*_[A-Z0-9_]*$/.test(name)
 
-// `function Card() {}` or `const Card = () => {}`, also given to memo or forwardRef, and never called
+// `function Card() {}` or `const Card = () => {}`, also given to React's memo or forwardRef, and never called
 // as a plain function.
-const componentFunction = (node: Node, called: Set<string>) => {
+const componentFunction = (node: Node, called: Set<string>, wrappers: ReactWrappers) => {
     if (node.type === 'FunctionDeclaration') {
         const name = node.id?.name
 
@@ -366,13 +458,13 @@ const componentFunction = (node: Node, called: Set<string>) => {
         isComponentName(node.id.name) &&
         !called.has(node.id.name)
     ) {
-        return unwrapComponent(node.init)
+        return unwrapComponent(node.init, wrappers)
     }
 
     return undefined
 }
 
-const unwrapComponent = (init: Node | null | undefined): Node | undefined => {
+const unwrapComponent = (init: Node | null | undefined, wrappers: ReactWrappers): Node | undefined => {
     if (!init) {
         return undefined
     }
@@ -381,13 +473,8 @@ const unwrapComponent = (init: Node | null | undefined): Node | undefined => {
         return init
     }
 
-    if (init.type === 'CallExpression') {
-        const callee = init.callee
-        const name = callee.type === 'MemberExpression' ? callee.property?.name : callee.name
-
-        if (WRAPPERS.has(name)) {
-            return unwrapComponent(init.arguments[0])
-        }
+    if (init.type === 'CallExpression' && isReactWrapper(init.callee, wrappers)) {
+        return unwrapComponent(init.arguments[0], wrappers)
     }
 
     return undefined
@@ -476,8 +563,14 @@ const elementsToCompile = (component: Node, hosts: Map<string, Kind>) => {
             return
         }
 
-        // the key is copied, so nothing in it may change
-        if (!containsJSX(keyOf(element)?.value)) {
+        // The key is copied, so nothing in it may change. With a spread, which of them wins depends on
+        // their order, and the key stays a JSX attribute.
+        const key = keyOf(element)
+        const hasSpread = element.openingElement.attributes.some(
+            (attribute: Node) => attribute.type === 'JSXSpreadAttribute',
+        )
+
+        if (!containsJSX(key?.value) && !(key !== undefined && hasSpread)) {
             planned.push({ element, kind, fast: isFast(element, kind) })
         }
 
@@ -539,42 +632,45 @@ const argumentIndex = (name: string) => {
         return 0
     }
 
-    if (name === 'layout') {
-        return 1
-    }
-
-    return name === 'ref' ? 3 : 2
+    return name === 'layout' ? 1 : 2
 }
 
-// The taken props are replaced where the last of them was, so the props between them run after them,
-// and they run in the order of the arguments. That is the same as before unless something that changes
-// state is moved past something else.
+const canSwap = (a: Node | null | undefined, b: Node | null | undefined) =>
+    isConstant(a) || isConstant(b) || (isVariable(a) && isVariable(b))
+
+// The props that go into the frame: all the taken ones but `ref`, which stays where it is.
+const isFramed = (attribute: Node, kind: Kind) =>
+    attribute.type === 'JSXAttribute' && attribute.name.name !== 'ref' && isTaken(attribute.name.name, kind)
+
+// The frame is written where the last framed prop was, so the props between them run after them, and
+// they run in the order of the arguments. Two props that change places must give the same in either
+// order: one of them is a constant, or both are variables.
 const keepsOrder = (attributes: Array<Node>, kind: Kind) => {
-    const isTakenAttribute = (attribute: Node) => isTaken(attribute.name.name, kind)
-    const first = attributes.findIndex(isTakenAttribute)
-    const last = attributes.findLastIndex(isTakenAttribute)
-
-    if (first === -1) {
-        return true
-    }
-
-    const span = attributes.slice(first, last + 1)
-    const taken = span.filter(isTakenAttribute)
+    const framed = attributes.filter((attribute) => isFramed(attribute, kind))
+    const taken = attributes.filter(
+        (attribute) => attribute.type === 'JSXAttribute' && isTaken(attribute.name.name, kind),
+    )
 
     // the last one wins, and every one of them runs
     if (new Set(taken.map((attribute) => attribute.name.name)).size !== taken.length) {
         return false
     }
-    const after = [
-        ...span.filter((attribute) => !isTakenAttribute(attribute)),
-        ...taken.toSorted((a, b) => argumentIndex(a.name.name) - argumentIndex(b.name.name)),
-    ]
 
-    if (after.every((attribute, index) => attribute === span[index])) {
+    if (framed.length === 0) {
         return true
     }
 
-    return span.filter((attribute) => !onlyReads(attribute.value)).length <= 1
+    const span = attributes.slice(attributes.indexOf(framed[0] as Node), attributes.indexOf(framed.at(-1) as Node) + 1)
+    const after = [
+        ...span.filter((attribute) => !isFramed(attribute, kind)),
+        ...framed.toSorted((a, b) => argumentIndex(a.name.name) - argumentIndex(b.name.name)),
+    ]
+
+    return span.every((attribute, index) =>
+        span
+            .slice(index + 1)
+            .every((later) => after.indexOf(attribute) < after.indexOf(later) || canSwap(attribute.value, later.value)),
+    )
 }
 
 const isFastAttribute = (attribute: Node, kind: Kind) => {
@@ -663,6 +759,20 @@ const valueParts = (code: string, attribute: Node): Array<Part> => {
     return [attributeValue(code, attribute) as string]
 }
 
+// `ref={r}` becomes `ref={refFor((r))}` where it is.
+const compileRef = (code: string, output: MagicString, ref: Node) => {
+    const expression = ref.value?.type === 'JSXExpressionContainer' ? ref.value.expression : undefined
+
+    if (expression === undefined || expression.type === 'JSXEmptyExpression') {
+        output.overwrite(ref.start, ref.end, `ref={${REF_FOR}(${attributeValue(code, ref) as string})}`)
+
+        return
+    }
+
+    output.overwrite(ref.start, expression.start, `ref={${REF_FOR}((`)
+    output.overwrite(expression.end, ref.end, '))}')
+}
+
 // Removes an attribute, apart from the expression in it, which valueParts moves.
 const removeAttribute = (output: MagicString, attribute: Node) => {
     const expression = attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : undefined
@@ -712,14 +822,14 @@ const writeParts = (output: MagicString, index: number, parts: Array<Part>) => {
 
 const compileElement = (code: string, output: MagicString, { element, kind }: Planned) => {
     const opening = element.openingElement
-    const taken = opening.attributes.filter((attribute: Node) => isTaken(attribute.name.name, kind))
+    const framed = opening.attributes.filter((attribute: Node) => isFramed(attribute, kind))
     const valueOf = (name: string): Array<Part> => {
-        const attribute = taken.find((candidate: Node) => candidate.name.name === name)
+        const attribute = framed.find((candidate: Node) => candidate.name.name === name)
 
         return attribute === undefined ? ['undefined'] : valueParts(code, attribute)
     }
-    const typography = taken.filter((attribute: Node) => argumentIndex(attribute.name.name) === 2)
-    const ref = taken.find((attribute: Node) => attribute.name.name === 'ref')
+    const typography = framed.filter((attribute: Node) => argumentIndex(attribute.name.name) === 2)
+    const ref = opening.attributes.find((attribute: Node) => attribute.name?.name === 'ref')
     const parts: Array<Part> = [
         `uni={${FRAME}(${JSON.stringify(kind)}, `,
         ...valueOf('style'),
@@ -739,17 +849,22 @@ const compileElement = (code: string, output: MagicString, { element, kind }: Pl
         parts.push(' })')
     }
 
-    parts.push(`, ${SCOPE})} ref={`)
-    parts.push(...(ref === undefined ? [HOST_REF] : [`${REF_FOR}(`, ...valueParts(code, ref), ')']), '}')
+    parts.push(`, ${SCOPE})}`)
+
+    if (ref === undefined) {
+        parts.push(` ref={${HOST_REF}}`)
+    } else {
+        compileRef(code, output, ref)
+    }
 
     output.overwrite(opening.name.start, opening.name.end, HOST_TYPE[kind])
 
-    for (const attribute of taken) {
+    for (const attribute of framed) {
         removeAttribute(output, attribute)
     }
 
     // where the last of them was, or after the name
-    writeParts(output, taken.at(-1)?.end ?? opening.name.end, taken.length === 0 ? [' ', ...parts] : parts)
+    writeParts(output, framed.at(-1)?.end ?? opening.name.end, framed.length === 0 ? [' ', ...parts] : parts)
 
     if (kind === 'Text') {
         compileTextChildren(code, output, element)
@@ -821,8 +936,9 @@ const compileThroughHostProps = (code: string, output: MagicString, { element, k
         }
 
         if (attribute.type === 'JSXSpreadAttribute') {
-            output.overwrite(attribute.start, attribute.argument.start, '...')
-            output.overwrite(attribute.argument.end, attribute.end, ',')
+            // in parentheses: `{...(a, b)}` spreads b
+            output.overwrite(attribute.start, attribute.argument.start, '...(')
+            output.overwrite(attribute.argument.end, attribute.end, '),')
             continue
         }
 

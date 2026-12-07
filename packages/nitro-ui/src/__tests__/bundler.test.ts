@@ -58,7 +58,7 @@ describe('the elements a component returns', () => {
 
         expect(squash(output)).toBe(
             squash(
-                `${IMPORTS}export function Card({ title, onRef }) {\n    'use no memo'; const __unistylesScope = useUnistylesScope$();\n    return (\n        <__UnistylesView   uni={__unistylesFrame("View", (styles.card), ({ flex: 1 }), undefined, __unistylesScope)} ref={__unistylesHostRef}>\n            <__UnistylesImage  image={source}  uni={__unistylesFrame("Image", (styles.image), undefined, undefined, __unistylesScope)} ref={__unistylesRefFor((onRef))} />\n        </__UnistylesView>\n    )\n}`,
+                `${IMPORTS}export function Card({ title, onRef }) {\n    'use no memo'; const __unistylesScope = useUnistylesScope$();\n    return (\n        <__UnistylesView   uni={__unistylesFrame("View", (styles.card), ({ flex: 1 }), undefined, __unistylesScope)} ref={__unistylesHostRef}>\n            <__UnistylesImage uni={__unistylesFrame("Image", (styles.image), undefined, undefined, __unistylesScope)} image={source} ref={__unistylesRefFor((onRef))} />\n        </__UnistylesView>\n    )\n}`,
             ),
         )
     })
@@ -88,10 +88,19 @@ describe('the elements a component returns', () => {
     })
 
     it('in a memo or forwardRef component too', () => {
-        const output = body(`${IMPORTS}const Row = memo(forwardRef((props, ref) => <View ref={ref} />))`)
+        const output = body(
+            `import { memo, forwardRef as withRef } from 'react'\n${IMPORTS}const Row = memo(withRef((props, ref) => <View ref={ref} />))`,
+        )
 
         expect(output).toContain('<__UnistylesView')
         expect(output).toContain('__unistylesRefFor((ref))')
+        expect(body(`import React from 'react'\n${IMPORTS}const Row = React.memo(() => <View />)`)).toContain(
+            '<__UnistylesView',
+        )
+    })
+
+    it("but not in a function given to a memo that is not React's, which may call it at once", () => {
+        expect(body(`${IMPORTS}const memo = (fn) => fn()\nconst Card = memo(() => <View />)`)).toBeUndefined()
     })
 
     it('under fragments and conditions, and in every return', () => {
@@ -115,25 +124,41 @@ describe('the props of a compiled element', () => {
         )
     })
 
-    it('may run in another order when no more than one of them changes anything', () => {
+    it('may run in another order when every two that change places give the same in either order', () => {
         expect(
-            squash(body(`${IMPORTS}const A = () => <Text fontSize={size} onPress={go} style={s.t(1)}>a</Text>`)),
+            squash(body(`${IMPORTS}const A = () => <Text fontSize={14} numberOfLines={1} style={s.t(1)}>a</Text>`)),
         ).toContain(
-            '<__UnistylesText onPress={go} uni={__unistylesFrame("Text", (s.t(1)), undefined, __unistylesTypography({ fontSize: (size) }), __unistylesScope)} ref={__unistylesHostRef} text={"a"} />',
+            '<__UnistylesText numberOfLines={1} uni={__unistylesFrame("Text", (s.t(1)), undefined, __unistylesTypography({ fontSize: (14) }), __unistylesScope)} ref={__unistylesHostRef} text={"a"} />',
+        )
+        expect(
+            squash(
+                body(`${IMPORTS}const A = () => <Text style={s.t} numberOfLines={2} fontSize={14} ref={r}>a</Text>`),
+            ),
+        ).toContain(
+            '<__UnistylesText numberOfLines={2} uni={__unistylesFrame("Text", (s.t), undefined, __unistylesTypography({ fontSize: (14) }), __unistylesScope)} ref={__unistylesRefFor((r))} text={"a"} />',
         )
     })
 
-    it('go through hostProps when two that change something would run in another order', () => {
-        expect(body(`${IMPORTS}const A = () => <Text fontSize={size()} style={s.t(1)}>a</Text>`)).toContain(
-            '__unistylesHostProps("Text", { "fontSize": (size()), "style": (s.t(1)),',
-        )
-        expect(body(`${IMPORTS}const A = () => <View style={s.a(1)} onPress={log()} layout={l} />`)).toContain(
+    it('go through hostProps when one that changes places could see what another runs', () => {
+        // `bump()` can change `size`, and `values.id` can be a getter
+        expect(body(`${IMPORTS}const A = () => <Text fontSize={size} style={bump()}>a</Text>`)).toContain(
             '__unistylesHostProps',
         )
+        expect(
+            body(`${IMPORTS}const A = () => <View style={values.style} testID={values.id} layout={layout} />`),
+        ).toContain('__unistylesHostProps')
         // the last one wins, and every one of them runs
         expect(body(`${IMPORTS}const A = () => <View style={s.a} style={s.b} />`)).toContain(
             '{ "style": (s.a), "style": (s.b), }',
         )
+    })
+
+    it('keep a key next to a spread as it is, which one wins depends on their order', () => {
+        expect(body(`${IMPORTS}const A = (p) => <View {...p} key="k" style={s.a} />`)).toBeUndefined()
+    })
+
+    it('spread an expression in parentheses as one value', () => {
+        expect(body(`${IMPORTS}const A = () => <View {...(a, b)} style={s.a} />`)).toContain('{ ...(a, b), ')
     })
 
     it('keep the source map of the expressions they had', () => {
@@ -229,11 +254,11 @@ describe('the elements it leaves to the components', () => {
 describe("the elements with props the fast path can't take apart", () => {
     it("go through hostProps, as in Unistyles' own component, so a branch never changes their type", () => {
         const output = body(
-            `${IMPORTS}const A = (props) => <View key="k" {...props} style={s.a} accessible onLayout={() => go()}><View /></View>`,
+            `${IMPORTS}const A = (props) => <View {...props} style={s.a} accessible onLayout={() => go()}><View /></View>`,
         )
 
         expect(squash(output)).toContain(
-            `<__UnistylesView key="k" {...__unistylesHostProps("View", { ...props, "style": (s.a), "accessible": true, "onLayout": (() => go()),}, __unistylesScope)}><__UnistylesView`,
+            `<__UnistylesView {...__unistylesHostProps("View", { ...(props), "style": (s.a), "accessible": true, "onLayout": (() => go()),}, __unistylesScope)}><__UnistylesView`,
         )
         expect(output).toContain('</__UnistylesView>) }')
     })
@@ -286,14 +311,28 @@ describe('the module around them', () => {
 
     it('redirects registerApp from a namespace import and from a re-export', () => {
         expect(compile(`import * as NitroUI from 'nitro-ui-renderer'\nNitroUI.registerApp(App)`)).toBe(
-            `import * as NitroUI from 'nitro-ui-renderer' import { registerApp as __unistylesRegisterApp, renderRoot as __unistylesRenderRoot } from "/unistyles/root.ts";\n__unistylesRegisterApp(App)`,
+            `import * as NitroUI from 'nitro-ui-renderer';\nimport { registerApp as __unistylesRegisterApp, renderRoot as __unistylesRenderRoot } from "/unistyles/root.ts";\n__unistylesRegisterApp(App)`,
         )
         expect(compile(`export { registerApp as register, View } from 'nitro-ui-renderer'`)).toBe(
             `export { registerApp as register } from "/unistyles/root.ts"; export { View } from 'nitro-ui-renderer';`,
         )
-        expect(compile(`export * from 'nitro-ui-renderer'`)).toBe(
-            `export * from 'nitro-ui-renderer' export { registerApp, renderRoot } from "/unistyles/root.ts";`,
+        expect(compile(`export * from 'nitro-ui-renderer';`)).toBe(
+            `export * from 'nitro-ui-renderer'; export { registerApp, renderRoot } from "/unistyles/root.ts";`,
         )
+    })
+
+    it('leaves a name the module exports itself to it, and keeps statements apart', () => {
+        const output = compile(
+            `export * from 'nitro-ui-renderer'\nexport * from 'nitro-ui-renderer'\nexport const registerApp = custom`,
+        ) as string
+
+        expect(output).toBe(
+            `export * from 'nitro-ui-renderer';\nexport { renderRoot } from "/unistyles/root.ts";\nexport * from 'nitro-ui-renderer'\nexport const registerApp = custom`,
+        )
+        expect(() => parseAst(output, { lang: 'tsx' })).not.toThrow()
+        expect(
+            compile(`export * from 'nitro-ui-renderer'\nexport { registerApp, renderRoot } from './mine'`),
+        ).toBeUndefined()
     })
 })
 
