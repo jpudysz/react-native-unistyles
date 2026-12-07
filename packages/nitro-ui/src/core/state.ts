@@ -196,6 +196,14 @@ export const setColorSchemeReader = (reader: () => ColorScheme) => {
     readColorScheme = reader
 }
 
+// Nothing listens to the keyboard until something reads `rt.insets.ime`: on Android the keyboard reports
+// a new inset on every frame of its animation. The runtime registers how to start listening.
+let followKeyboard: (() => void) | undefined
+
+export const setKeyboardFollower = (follow: (() => void) | undefined) => {
+    followKeyboard = follow
+}
+
 // Where a runtime looks for the screen and the scoped theme, and what it tells about every read.
 export type RuntimeSource = {
     readonly scope: Scope
@@ -224,6 +232,7 @@ export const createMiniRuntime = (source: RuntimeSource): MiniRuntime => {
         },
         get ime() {
             source.record(Dependency.Ime)
+            followKeyboard?.()
 
             return source.scope.controller?.ime ?? state.screenSource?.ime ?? 0
         },

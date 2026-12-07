@@ -355,6 +355,39 @@ describe('screens', () => {
         expect(visible?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 44, 'NLPoint'])
     })
 
+    it('listens to the keyboard only once a style reads its inset', async () => {
+        const plain = create((theme: Theme) => ({ box: { background: theme.bg, paddingTop: 4 } }))
+        const lifted = create((_: Theme, rt: any) => ({ box: { paddingBottom: rt.insets.ime } }))
+        let showLifted: () => void = () => {}
+        const App = () => {
+            const [lift, setLift] = useState(false)
+
+            showLifted = () => setLift(true)
+
+            return h(Fragment, null, h(View, { style: plain.box }), lift ? h(View, { style: lifted.box }) : null)
+        }
+        const screen = new FakeController()
+
+        const root = await mountApp(onScreen(screen, h(App)))
+        const withoutKeyboard = screen.listenerCount
+
+        screen.keyboardInset = 300
+        showLifted()
+        await settle()
+
+        // one more listener, and the inset of the keyboard that was already up
+        expect(screen.listenerCount).toBe(withoutKeyboard + 1)
+
+        const lifting = findAll(root.view, 'View').at(-1)
+
+        expect(lifting?.layoutValues['NLSetPadding:NLBottom']).toEqual(['NLBottom', 300, 'NLPoint'])
+
+        screen.setKeyboardInset(120)
+        await settle()
+
+        expect(lifting?.layoutValues['NLSetPadding:NLBottom']).toEqual(['NLBottom', 120, 'NLPoint'])
+    })
+
     it('lets a closed screen go: nothing Unistyles keeps holds on to it', async () => {
         const styles = create((theme: Theme) => ({ box: { background: theme.bg, padding: 4 } }))
         let collected = 0

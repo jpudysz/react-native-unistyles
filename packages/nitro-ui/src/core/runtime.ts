@@ -25,6 +25,7 @@ import {
     isLandscape,
     setBreakpoints,
     setColorSchemeReader,
+    setKeyboardFollower,
     type Size,
     state,
     type Subscription,
@@ -352,6 +353,29 @@ const onSize = (controllerState: ControllerState, reported: Size) => {
     selectScreenSource(false)
 }
 
+const listenToKeyboard = (controllerState: ControllerState) => {
+    controllerState.subscriptions.push(
+        controllerState.controller.addOnKeyboardInsetChangedListener(
+            fromNative((inset) => onKeyboardInset(controllerState, inset)),
+        ),
+    )
+}
+
+// Set once something reads the keyboard inset, from then on every screen listens to the keyboard.
+let followsKeyboard = false
+
+const followKeyboard = () => {
+    followsKeyboard = true
+    // the getter calls nothing from now on
+    setKeyboardFollower(undefined)
+
+    for (const controllerState of state.controllers) {
+        // nobody read it before, so nobody has to be told it changed
+        controllerState.ime = controllerState.controller.keyboardInset
+        listenToKeyboard(controllerState)
+    }
+}
+
 // The first component on a screen starts listening to it, the last one to unmount stops.
 export const retainController = (controllerState: ControllerState) => {
     controllerState.retainCount++
@@ -368,14 +392,19 @@ export const retainController = (controllerState: ControllerState) => {
     // NitroUI passes the new value to each listener, no need to read it back from the native side
     controllerState.subscriptions = [
         controller.addOnSafeAreaInsetsChangedListener(fromNative((insets) => onInsets(controllerState, insets))),
-        controller.addOnKeyboardInsetChangedListener(fromNative((inset) => onKeyboardInset(controllerState, inset))),
         controller.addOnSizeChangedListener(fromNative((size) => onSize(controllerState, size))),
     ]
 
     // values can have changed between the render and now
     onInsets(controllerState, controller.view.safeAreaInsets)
-    onKeyboardInset(controllerState, controller.keyboardInset)
     onSize(controllerState, controller.view.getFrame())
+
+    if (followsKeyboard) {
+        listenToKeyboard(controllerState)
+        onKeyboardInset(controllerState, controller.keyboardInset)
+    } else {
+        controllerState.ime = controller.keyboardInset
+    }
 }
 
 const teardownController = (controllerState: ControllerState) => {
@@ -584,4 +613,8 @@ export const resetRuntime = () => {
     setPlatform(undefined)
     nextControllerId = 1
     observed = new WeakMap()
+    followsKeyboard = false
+    setKeyboardFollower(followKeyboard)
 }
+
+setKeyboardFollower(followKeyboard)
