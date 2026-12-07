@@ -150,6 +150,13 @@ describe('variants', () => {
         expect(resolveStyle(responsive, { size: 'big' })).toEqual({ padding: 24 })
     })
 
+    it('uses the default option of a group named like an Object method', () => {
+        const named = { variants: { toString: { default: { padding: 2 }, big: { padding: 6 } } } }
+
+        expect(resolveStyle(named, undefined)).toEqual({ padding: 2 })
+        expect(resolveStyle(named, { toString: 'big' })).toEqual({ padding: 6 })
+    })
+
     it('uses the default option when nothing is selected', () => {
         expect(resolveStyle(style, undefined)).toEqual({ padding: 12 })
         expect(resolveStyle(style, { size: undefined })).toEqual({ padding: 12 })

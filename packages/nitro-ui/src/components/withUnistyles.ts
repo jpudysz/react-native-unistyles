@@ -4,7 +4,6 @@ import { type ComponentType, createElement, type JSXElementConstructor } from 'r
 import type { HostKind } from '../core/host'
 import type { AppTheme, UnistylesMiniRuntime } from '../types'
 
-import { requireTheme } from '../core/state'
 import { lazyProxy, nameOf } from '../core/utils'
 import { type Unistyles, useUnistyles } from '../hooks/useUnistyles'
 import { type UnistylesProps, useStyledProps } from './createUnistylesComponent'
@@ -35,8 +34,7 @@ const KINDS = new Map<unknown, HostKind>([
 
 // The theme for the mappings. It is looked up when a property is read, and that is also when the
 // component starts to follow the theme: mappings that only use `rt` don't render on a theme change.
-const lazyTheme = (unistyles: Unistyles) =>
-    lazyProxy<AppTheme>(() => (unistyles.theme as object | undefined) ?? requireTheme(undefined))
+const lazyTheme = (unistyles: Unistyles) => lazyProxy<AppTheme>(() => unistyles.theme as object)
 
 /**
  * Gives a component that is not from Unistyles access to the theme:

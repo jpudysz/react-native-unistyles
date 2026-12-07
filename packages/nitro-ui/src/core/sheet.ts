@@ -225,11 +225,20 @@ export class Sheet {
         if (rawStyle === undefined || rawStyle === null) {
             warnOnce(`the style "${key}" does not exist in its StyleSheet, it is ignored.`)
         } else {
-            const tracked = trackDependencies(() => toBuckets(resolveStyle(rawStyle, variants), state.mode))
+            // for `scope`, like a dynamic function: a getter in the style can read the theme
+            const tracked = withScope(scope, () =>
+                trackDependencies(() => toBuckets(resolveStyle(rawStyle, variants), state.mode)),
+            )
             const retired = computed.retired?.get(cacheKey)
 
             buckets = retired === undefined ? tracked.result : shareBuckets(tracked.result, retired.buckets)
             mask |= tracked.mask
+
+            if ((tracked.mask & ~computed.mask & (THEME | PER_CONTROLLER)) !== 0) {
+                // A getter read what the StyleSheet itself didn't, and the cache is not kept per theme
+                // or screen for that. It is resolved again every time, like a dynamic function.
+                return { buckets, mask }
+            }
         }
 
         const entry: Entry = { buckets, mask }

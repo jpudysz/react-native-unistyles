@@ -26,7 +26,12 @@ export const splitProps = (
         if (kind === 'Text' && value !== undefined && isTextProp(key)) {
             ;(text ??= {})[key] = value
         } else {
-            passed[key === 'children' ? childrenKey : key] = value
+            const target = key === 'children' ? childrenKey : key
+
+            // `text` and `children` are one prop for a Text: an undefined one doesn't erase the other
+            if (value !== undefined || passed[target] === undefined) {
+                passed[target] = value
+            }
         }
     }
 

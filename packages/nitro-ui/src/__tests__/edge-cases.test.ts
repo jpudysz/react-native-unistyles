@@ -264,6 +264,36 @@ describe('a render that asks for something else', () => {
 
         expect(box.view.style).toEqual({ background: 'black', opacity: 0.5 })
     })
+
+    it('repairs the view when it is shown again after a write failed', () => {
+        const styles = create((theme: Theme) => ({ box: { opacity: theme.gap === 16 ? 0.5 : 1 } }))
+        const box = mountComponent(() => styles.box as Layer)
+        let isBroken = true
+
+        Object.defineProperty(box.view, 'style', {
+            value: new Proxy(
+                {},
+                {
+                    set(target, key, value) {
+                        if (isBroken) {
+                            throw new Error('bad value')
+                        }
+
+                        return Reflect.set(target, key, value)
+                    },
+                },
+            ),
+        })
+
+        expect(() => runtime.setTheme('dark')).toThrow('bad value')
+
+        isBroken = false
+        // hidden and shown again by <Activity>, with no change in between
+        box.unmount()
+        box.instance.ref(box.view)
+
+        expect(box.view.style).toEqual({ opacity: 0.5 })
+    })
 })
 
 describe('a layout change that nobody rendered for', () => {

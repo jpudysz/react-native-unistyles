@@ -576,6 +576,25 @@ describe('withUnistyles', () => {
         expect(view?.layoutValues['NLSetMargin:NLTop']).toEqual(['NLTop', 2, 'NLPoint'])
     })
 
+    it('says that a theme is missing when useUnistyles reads it, like a StyleSheet', async () => {
+        resetAll()
+
+        const error = spyOn(console, 'error').mockImplementation(() => {})
+        const Reader = () => {
+            const { theme } = useUnistyles()
+
+            return h(View, { style: { opacity: (theme as Theme).gap } })
+        }
+
+        try {
+            await mountApp(h(Reader))
+
+            expect(error.mock.calls.flat().map(String).join(' ')).toContain('no theme is selected')
+        } finally {
+            error.mockRestore()
+        }
+    })
+
     it('says that a theme is missing when the mappings read it', async () => {
         resetAll()
 
@@ -593,6 +612,19 @@ describe('withUnistyles', () => {
 })
 
 describe('Text', () => {
+    it('keeps its text when the other one of text and children is undefined', async () => {
+        const controller = await mountApp(
+            h(
+                Fragment,
+                null,
+                h(Text, { text: 'Hello', children: undefined } as never),
+                h(Text, { children: 'Hi', text: undefined } as never),
+            ),
+        )
+
+        expect(findAll(controller.view, 'Text').map((view) => view.state.text)).toEqual(['Hello', 'Hi'])
+    })
+
     it('keeps a typography prop over the style after a theme change', async () => {
         const styles = create((theme: Theme) => ({ label: { color: theme.fg, fontSize: 20 } }))
         const controller = await mountApp(h(Text, { style: styles.label, color: 'red' } as never, 'hi'))

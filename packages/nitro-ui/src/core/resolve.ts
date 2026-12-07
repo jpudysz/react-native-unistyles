@@ -174,7 +174,8 @@ type CompoundVariant = Record<string, unknown> & { styles?: unknown }
 // A variant nothing was selected for uses `default`. A selected option the style does not have
 // applies nothing. A compound variant applies when none of its conditions contradicts the selection.
 const assignVariants = (target: RawStyle, raw: RawStyle, selected: Variants) => {
-    const effective: Record<string, string> = {}
+    // without a prototype: a group named `toString` is not there until it is chosen
+    const effective: Record<string, string> = Object.create(null)
     let hasVariants = false
 
     for (const group in selected) {

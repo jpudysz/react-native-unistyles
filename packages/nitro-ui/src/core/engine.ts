@@ -556,8 +556,10 @@ export const mount = (instance: Tracked, replaced = false) => {
     // A new view was created with what the component was last rendered with, which can be older than
     // what the view it replaces had. Otherwise only a change it missed can make it out of date: one in
     // a layout effect of a sibling, or while <Activity> hid it.
+    // A write that failed half way (`unknown`) is repaired too.
     const isOutOfDate =
-        instance.input !== undefined && (replaced || missedSince(instance.epoch, instance.mask, instance.scope))
+        instance.input !== undefined &&
+        (replaced || instance.unknown !== undefined || missedSince(instance.epoch, instance.mask, instance.scope))
 
     if (!isOutOfDate) {
         instance.epoch = epoch

@@ -473,6 +473,34 @@ describe('ScopedTheme', () => {
     })
 })
 
+describe('a style with a getter', () => {
+    it('reads the theme of the place it is used in, and follows it', async () => {
+        const styles = create((theme: Theme) => ({
+            box: {
+                get background() {
+                    return theme.bg
+                },
+            },
+        }))
+        const controller = await mountApp(
+            h(
+                Fragment,
+                null,
+                h(View, { style: styles.box }),
+                h(ScopedTheme, { name: 'dark' } as never, h(View, { style: styles.box })),
+            ),
+        )
+        const [plain, scoped] = findAll(controller.view, 'View')
+
+        expect([plain?.state.background, scoped?.state.background]).toEqual([WHITE, BLACK])
+
+        setTheme('dark')
+        await settle()
+
+        expect([plain?.state.background, scoped?.state.background]).toEqual([BLACK, BLACK])
+    })
+})
+
 describe('the ref of a wrapped component', () => {
     it('is called once React is done with the views of the commit', async () => {
         // set by an insertion effect that comes after the component in the tree: true once all of them ran

@@ -12,7 +12,7 @@ import {
     createMiniRuntime,
     getEffectiveThemeName,
     getScope,
-    getTheme,
+    requireTheme,
     type RuntimeSource,
     type Scope,
     state,
@@ -141,7 +141,8 @@ export const useUnistyles = (): Unistyles => {
         get theme() {
             reads.record(THEME)
 
-            return getTheme(getEffectiveThemeName(reads.scope)) as AppTheme
+            // the same error as a StyleSheet when no theme is selected
+            return requireTheme(getEffectiveThemeName(reads.scope)) as AppTheme
         },
         get rt() {
             return (rt ??= createMiniRuntime(reads) as UnistylesMiniRuntime)
