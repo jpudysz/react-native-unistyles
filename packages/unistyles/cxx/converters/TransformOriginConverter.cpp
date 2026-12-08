@@ -10,22 +10,20 @@
     __has_include(<react/renderer/components/view/conversions.h>)
 #include <react/renderer/components/view/conversions.h>
 #define UNISTYLES_HAS_RN_TRANSFORM_ORIGIN_PARSER 1
-#elif defined(RN_SERIALIZABLE_STATE)
+#else
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <regex>
-#define UNISTYLES_HAS_TRANSFORM_ORIGIN_FALLBACK 1
 #endif
 
 namespace margelo::nitro::unistyles::converters {
 
-#ifdef UNISTYLES_HAS_TRANSFORM_ORIGIN_FALLBACK
+#ifndef UNISTYLES_HAS_RN_TRANSFORM_ORIGIN_PARSER
 namespace {
 
-// Port of React Native's processTransformOrigin.js. Android forwards raw props
-// to the view manager, which expects the processed [x, y, z] array, so a string
-// must not reach it. Returns null (default origin) for an invalid value.
+// Port of React Native's processTransformOrigin.js. Native props expect the
+// processed [x, y, z] array. Returns null (default origin) for an invalid value.
 folly::dynamic processTransformOriginString(const std::string &value) {
   static const std::regex tokenRegex(
       "(top|bottom|left|right|center|-?\\d*\\.?\\d+(?:%|px)|0)",
@@ -117,7 +115,7 @@ bool isTransformOriginPropName(const std::string &propertyName) {
   return propertyName == "transformOrigin";
 }
 
-std::optional<folly::dynamic>
+folly::dynamic
 parseTransformOriginString(const std::string &transformOriginString) {
 #ifdef UNISTYLES_HAS_RN_TRANSFORM_ORIGIN_PARSER
   facebook::react::TransformOrigin transformOrigin;
@@ -130,10 +128,8 @@ parseTransformOriginString(const std::string &transformOriginString) {
   }
 
   return static_cast<folly::dynamic>(transformOrigin);
-#elif defined(UNISTYLES_HAS_TRANSFORM_ORIGIN_FALLBACK)
-  return processTransformOriginString(transformOriginString);
 #else
-  return std::nullopt;
+  return processTransformOriginString(transformOriginString);
 #endif
 }
 
