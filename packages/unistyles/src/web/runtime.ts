@@ -174,12 +174,8 @@ export class UnistylesRuntime {
         }
     }
 
-    setTheme = (themeName: AppThemeName) => {
-        if (this.hasAdaptiveThemes) {
-            throw error(`You're trying to set theme to: '${themeName}', but adaptiveThemes are enabled.`)
-        }
-
-        if (themeName === this.themeName) {
+    private updateThemeState = (themeName: AppThemeName) => {
+        if (themeName === this.services.state.themeName) {
             return
         }
 
@@ -189,9 +185,22 @@ export class UnistylesRuntime {
         this.services.listener.emitChanges([UnistyleDependency.Theme, UnistyleDependency.ThemeName])
 
         if (!isServer() && !this.services.state.hasAdaptiveThemes && this.services.state.CSSVars) {
-            this.rootElement?.classList.remove(oldTheme ?? '')
-            this.rootElement?.classList.add(themeName ?? '')
+            if (oldTheme) {
+                this.rootElement?.classList.remove(oldTheme)
+            }
+
+            if (themeName) {
+                this.rootElement?.classList.add(themeName)
+            }
         }
+    }
+
+    setTheme = (themeName: AppThemeName) => {
+        if (this.hasAdaptiveThemes) {
+            throw error(`You're trying to set theme to: '${themeName}', but adaptiveThemes are enabled.`)
+        }
+
+        this.updateThemeState(themeName)
     }
 
     setAdaptiveThemes = (isEnabled: boolean) => {
@@ -199,18 +208,31 @@ export class UnistylesRuntime {
             return
         }
 
-        this.services.listener.emitChange(UnistyleDependency.AdaptiveThemes)
-
         if (!isEnabled) {
+            const currentTheme = this.themeName
+
             this.services.state.hasAdaptiveThemes = isEnabled
-            this.rootElement?.classList.add(this.themeName ?? '')
+            this.services.state.themeName = currentTheme
+
+            if (!isServer() && currentTheme) {
+                this.rootElement?.classList.add(currentTheme)
+            }
+
+            this.services.listener.emitChange(UnistyleDependency.AdaptiveThemes)
 
             return
         }
 
-        this.rootElement?.classList.remove(this.themeName ?? '')
-        this.setTheme(schemeToTheme(this.colorScheme) as AppThemeName)
+        const previousTheme = this.services.state.themeName
+
         this.services.state.hasAdaptiveThemes = isEnabled
+
+        if (!isServer() && previousTheme) {
+            this.rootElement?.classList.remove(previousTheme)
+        }
+
+        this.services.listener.emitChange(UnistyleDependency.AdaptiveThemes)
+        this.updateThemeState(schemeToTheme(this.colorScheme) as AppThemeName)
     }
 
     setRootViewBackgroundColor = (color: string) => {
