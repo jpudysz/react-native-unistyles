@@ -198,14 +198,12 @@ export class UnistylesShadowRegistry {
             return
         }
 
-        this.services.registry.remove(ref, hash).then((removed) => {
-            if (!removed) {
-                return
-            }
+        this.services.registry.remove(ref, hash)
+    }
 
-            this.disposeMap.get(hash)?.()
-            this.disposeMap.delete(hash)
-        })
+    disposeStyle = (hash: string) => {
+        this.disposeMap.get(hash)?.()
+        this.disposeMap.delete(hash)
     }
 
     reset = () => {

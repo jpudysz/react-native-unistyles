@@ -162,29 +162,30 @@ export class UnistylesRegistry {
     }
 
     remove = (ref: HTMLElement, hash: string) => {
-        const stylesCounter = this.stylesCounter.get(hash) ?? new Set()
+        const stylesCounter = this.stylesCounter.get(hash)
 
-        stylesCounter.delete(ref)
+        stylesCounter?.delete(ref)
 
-        if (stylesCounter.size === 0) {
-            // Safe to drop now: connect creates a new Set, which the cleanup below checks
-            this.stylesCounter.delete(hash)
-
-            // Move this to the end of the event loop so the element is removed from the DOM
-            return Promise.resolve().then(() => {
-                // Keep the style while an element uses it, even one connected outside the DOM, eg. in a portal attached later
-                if (this.stylesCounter.has(hash) || document.querySelector(`.${hash}`)) {
-                    return false
-                }
-
-                this.css.remove(hash)
-                this.stylesCache.delete(hash)
-
-                return true
-            })
+        if (stylesCounter?.size) {
+            return
         }
 
-        return Promise.resolve(false)
+        this.stylesCounter.delete(hash)
+
+        queueMicrotask(() => {
+            const isStyleUsed =
+                this.stylesCounter.has(hash) ||
+                (ref.isConnected && ref.classList.contains(hash)) ||
+                document.querySelector(`.${hash}`)
+
+            if (isStyleUsed) {
+                return
+            }
+
+            this.css.remove(hash)
+            this.stylesCache.delete(hash)
+            this.services.shadowRegistry.disposeStyle(hash)
+        })
     }
 
     add = (value: UnistylesValues, forChild?: boolean) => {
