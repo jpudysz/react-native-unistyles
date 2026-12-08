@@ -11,6 +11,8 @@ import { convertTheme, error, isServer, schemeToTheme } from './utils'
 type RemoveNevers<T> = { [K in keyof T as T[K] extends never | undefined ? never : K]: T[K] }
 type UnistylesSettings = Partial<UnionToIntersection<RemoveNevers<Required<UnistylesConfig>['settings']>>>
 
+const SETTINGS_KEYS = ['adaptiveThemes', 'initialTheme', 'CSSVars', 'nativeBreakpointsMode']
+
 export class UnistylesState {
     isInitialized = false
     themes = new Map<string, UnistylesTheme>()
@@ -85,6 +87,12 @@ export class UnistylesState {
     }
 
     private initSettings = (settings?: UnistylesSettings) => {
+        const unexpectedKey = Object.keys(settings ?? {}).find((key) => !SETTINGS_KEYS.includes(key))
+
+        if (unexpectedKey) {
+            throw error(`StyleSheet.configure's settings received unexpected key: '${unexpectedKey}'`)
+        }
+
         this.hasAdaptiveThemes = settings?.adaptiveThemes ?? false
 
         if (settings?.initialTheme && settings.adaptiveThemes) {
