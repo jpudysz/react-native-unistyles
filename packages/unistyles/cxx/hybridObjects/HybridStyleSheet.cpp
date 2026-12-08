@@ -16,7 +16,6 @@ double HybridStyleSheet::getHairlineWidth() {
 jsi::Value HybridStyleSheet::create(jsi::Runtime& rt, const jsi::Value &thisVal, const jsi::Value *arguments, size_t count) {
     helpers::assertThat(rt, count == 1, "StyleSheet.create expected to be called with one argument.");
     helpers::assertThat(rt, arguments[0].isObject(), "StyleSheet.create expected to be called with object or function.");
-    helpers::assertThat(rt, this->_unistylesRuntime->ownsRegistry(), helpers::RUNTIME_REPLACED_ERROR);
 
     UNISTYLES_TRACE_SECTION("createStyleSheet");
 
@@ -37,7 +36,6 @@ jsi::Value HybridStyleSheet::create(jsi::Runtime& rt, const jsi::Value &thisVal,
 jsi::Value HybridStyleSheet::configure(jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *arguments, size_t count) {
     helpers::assertThat(rt, count == 1, "StyleSheet.configure expected to be called with one argument.");
     helpers::assertThat(rt, arguments[0].isObject(), "StyleSheet.configure expected to be called with object.");
-    helpers::assertThat(rt, this->_unistylesRuntime->ownsRegistry(), helpers::RUNTIME_REPLACED_ERROR);
 
     auto config = arguments[0].asObject(rt);
 
@@ -65,9 +63,7 @@ jsi::Value HybridStyleSheet::configure(jsi::Runtime &rt, const jsi::Value &thisV
 
     verifyAndSelectTheme(rt);
 
-    auto& state = core::UnistylesRegistry::get().getState();
-
-    state.hasUserConfig = true;
+    this->_unistylesRuntime->getState().hasUserConfig = true;
 
     return jsi::Value::undefined();
 }
@@ -77,18 +73,13 @@ jsi::Value HybridStyleSheet::init(jsi::Runtime &rt, const jsi::Value &thisVal, c
         return jsi::Value::undefined();
     }
 
-    helpers::assertThat(rt, this->_unistylesRuntime->ownsRegistry(), helpers::RUNTIME_REPLACED_ERROR);
-
     // create new state
-    auto& registry = core::UnistylesRegistry::get();
-
-    registry.createState();
-    registry.shouldTrackDependencies = false;
+    this->_unistylesRuntime->createState();
 
     if (count > 0 && arguments[0].isObject()) {
         auto trackDependencies = arguments[0].asObject(rt).getProperty(rt, "trackDependencies");
 
-        registry.shouldTrackDependencies = trackDependencies.isBool() && trackDependencies.getBool();
+        this->_unistylesRuntime->getState().shouldTrackDependencies = trackDependencies.isBool() && trackDependencies.getBool();
     }
 
     loadExternalMethods(thisVal, rt);
@@ -100,15 +91,16 @@ jsi::Value HybridStyleSheet::init(jsi::Runtime &rt, const jsi::Value &thisVal, c
 
 void HybridStyleSheet::parseSettings(jsi::Runtime &rt, jsi::Object settings) {
     auto& registry = core::UnistylesRegistry::get();
+    auto& state = this->_unistylesRuntime->getState();
 
     // set defafults
-    registry.shouldUsePointsForBreakpoints = false;
+    state.shouldUsePointsForBreakpoints = false;
 
     helpers::enumerateJSIObject(rt, settings, [&](const std::string& propertyName, jsi::Value& propertyValue){
         if (propertyName == "adaptiveThemes") {
             helpers::assertThat(rt, propertyValue.isBool(), "StyleSheet.configure's adaptiveThemes must be of boolean type.");
 
-            registry.setPrefersAdaptiveThemes(propertyValue.asBool());
+            registry.setPrefersAdaptiveThemes(state, propertyValue.asBool());
 
             return;
         }
@@ -121,12 +113,12 @@ void HybridStyleSheet::parseSettings(jsi::Runtime &rt, jsi::Object settings) {
 
                 helpers::assertThat(rt, result.isString(), "StyleSheet.configure's initialTheme resolved from function is not a string. Please check your initialTheme function.");
 
-                return registry.setInitialThemeName(result.asString(rt).utf8(rt));
+                return registry.setInitialThemeName(state, result.asString(rt).utf8(rt));
             }
 
             helpers::assertThat(rt, propertyValue.isString(), "StyleSheet.configure's initialTheme must be either a string or a function.");
 
-            registry.setInitialThemeName(propertyValue.asString(rt).utf8(rt));
+            registry.setInitialThemeName(state, propertyValue.asString(rt).utf8(rt));
 
             return;
         }
@@ -143,7 +135,7 @@ void HybridStyleSheet::parseSettings(jsi::Runtime &rt, jsi::Object settings) {
             helpers::assertThat(rt, mode == "pixels" || mode == "points", "StyleSheet.configure's nativeBreakpointsMode must be one of: pixels or points");
 
             if (mode == "points") {
-                registry.shouldUsePointsForBreakpoints = true;
+                state.shouldUsePointsForBreakpoints = true;
             }
 
             return;
@@ -160,12 +152,12 @@ void HybridStyleSheet::parseBreakpoints(jsi::Runtime &rt, jsi::Object breakpoint
     helpers::assertThat(rt, sortedBreakpoints.front().second == 0, "StyleSheet.configure's first breakpoint must start from 0.");
 
     auto& registry = core::UnistylesRegistry::get();
-    auto& state = registry.getState();
+    auto& state = this->_unistylesRuntime->getState();
 
-    registry.registerBreakpoints(sortedBreakpoints);
+    registry.registerBreakpoints(state, sortedBreakpoints);
 
     auto rawWidth = this->_unistylesRuntime->getScreen().width;
-    auto width = registry.shouldUsePointsForBreakpoints
+    auto width = state.shouldUsePointsForBreakpoints
         ? rawWidth / this->_unistylesRuntime->getPixelRatio()
         : rawWidth;
 
@@ -174,16 +166,17 @@ void HybridStyleSheet::parseBreakpoints(jsi::Runtime &rt, jsi::Object breakpoint
 
 void HybridStyleSheet::parseThemes(jsi::Runtime &rt, jsi::Object themes) {
     auto& registry = core::UnistylesRegistry::get();
+    auto& state = this->_unistylesRuntime->getState();
 
     helpers::enumerateJSIObject(rt, themes, [&](const std::string& propertyName, jsi::Value& propertyValue){
         helpers::assertThat(rt, propertyValue.isObject(), "StyleSheet.configure's registered theme '" + propertyName + "' must be an object.");
 
-        registry.registerTheme(rt, this->_unistylesRuntime->generation, propertyName, propertyValue);
+        registry.registerTheme(state, propertyName, propertyValue);
     });
 }
 
 void HybridStyleSheet::verifyAndSelectTheme(jsi::Runtime &rt) {
-    auto& state = core::UnistylesRegistry::get().getState();
+    auto& state = this->_unistylesRuntime->getState();
 
     bool hasInitialTheme = state.hasInitialTheme();
     bool prefersAdaptiveThemes = state.getPrefersAdaptiveThemes();
@@ -230,7 +223,7 @@ void HybridStyleSheet::verifyAndSelectTheme(jsi::Runtime &rt) {
 }
 
 void HybridStyleSheet::setThemeFromColorScheme(jsi::Runtime& rt) {
-    auto& state = core::UnistylesRegistry::get().getState();
+    auto& state = this->_unistylesRuntime->getState();
     auto colorScheme = static_cast<ColorScheme>(this->_unistylesRuntime->getColorScheme());
 
     switch (colorScheme) {
@@ -262,8 +255,7 @@ void HybridStyleSheet::loadExternalMethods(const jsi::Value& thisValue, jsi::Run
 
     auto processColorFn = maybeProcessColorFn.asObject(rt).asFunction(rt);
     auto parseBoxShadowStringFn = maybeParseBoxShadowStringFn.asObject(rt).asFunction(rt);
-    auto& registry = core::UnistylesRegistry::get();
-    auto& state = registry.getState();
+    auto& state = this->_unistylesRuntime->getState();
 
     state.registerProcessColorFunction(std::move(processColorFn));
     state.registerParseBoxShadowString(std::move(parseBoxShadowStringFn));
@@ -306,19 +298,19 @@ void HybridStyleSheet::onPlatformNativeDependenciesChange(std::vector<UnistyleDe
             return;
         }
 
-        auto& registry = core::UnistylesRegistry::get();
         auto unistyleDependencies = std::move(dependencies);
 
         // re-compute new breakpoint
         auto dimensionsIt = std::find(dependencies.begin(), dependencies.end(), UnistyleDependency::DIMENSIONS);
 
         if (dimensionsIt != dependencies.end()) {
+            auto& state = self->_unistylesRuntime->getState();
             auto rawWidth = self->_unistylesRuntime->getScreen().width;
-            auto width = registry.shouldUsePointsForBreakpoints
+            auto width = state.shouldUsePointsForBreakpoints
                 ? rawWidth / self->_unistylesRuntime->getPixelRatio()
                 : rawWidth;
 
-            registry.getState().computeCurrentBreakpoint(width);
+            state.computeCurrentBreakpoint(width);
         }
 
         // check if color scheme changed and then if Unistyles state depend on it (adaptive themes)
@@ -362,7 +354,7 @@ void HybridStyleSheet::applyDependencyChanges(jsi::Runtime& rt, std::vector<Unis
 
     // include StyleSheets consumed only by JS (withUnistyles) — they aren't in dependencyMap
     // but their rawValue must still be refreshed so rerenders read fresh closures
-    auto dependentStyleSheets = registry.getStyleSheetsToRefresh(dependencies);
+    auto dependentStyleSheets = registry.getStyleSheetsToRefresh(this->_unistylesRuntime->generation, dependencies);
 
     // rebuild rawValue BEFORE notifying listeners so JS rerenders read fresh closures
     if (!dependencyMap.empty() || !dependentStyleSheets.empty()) {

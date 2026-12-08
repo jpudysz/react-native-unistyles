@@ -69,7 +69,9 @@ struct HybridUnistylesRuntime: public HybridUnistylesRuntimeSpec {
     UnistylesCxxMiniRuntime getMiniRuntime() override;
     std::unordered_map<std::string, double> getBreakpoints() override;
 
+    // state of this runtime, also when a newer runtime owns the registry
     core::UnistylesState& getState();
+    void createState();
     bool ownsRegistry() const;
     UnistylesCxxMiniRuntime buildMiniRuntimeFromNativeRuntime(UnistylesNativeMiniRuntime& nativeMiniRuntime, std::optional<std::string> themeName);
     jsi::Value getMiniRuntimeAsValue(jsi::Runtime& rt, std::optional<UnistylesNativeMiniRuntime> maybeMiniRuntime, std::optional<std::string> themeName);
@@ -79,6 +81,7 @@ struct HybridUnistylesRuntime: public HybridUnistylesRuntimeSpec {
     const uint64_t generation;
 
 private:
+    std::weak_ptr<core::UnistylesState> _state;
     std::shared_ptr<HybridNavigationBar> _navigationBar;
     std::shared_ptr<HybridStatusBar> _statusBar;
     std::shared_ptr<HybridNativePlatformSpec> _nativePlatform;

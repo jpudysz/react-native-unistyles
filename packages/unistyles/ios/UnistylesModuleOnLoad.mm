@@ -18,8 +18,8 @@ RCT_EXPORT_MODULE(Unistyles)
 
 - (void)installJSIBindingsWithRuntime:(jsi::Runtime&)rt callInvoker:(const std::shared_ptr<facebook::react::CallInvoker> &)callInvoker {
     // function is called on: first init and every live reload
-    // newest runtime owns the registry, previous runtime's state is kept until it releases ownership
-    _generation = core::UnistylesRegistry::get().takeOwnership();
+    // newest runtime owns the registry, every runtime keeps its state until it's destroyed
+    _generation = core::UnistylesRegistry::get().takeOwnership(rt);
 
     // check if this is live reload, if so let's replace UnistylesRuntime with new runtime
     auto hasUnistylesRuntime = HybridObjectRegistry::hasHybridObject("UnistylesRuntime");
@@ -58,8 +58,8 @@ RCT_EXPORT_MODULE(Unistyles)
 }
 
 - (void)invalidate {
-    // releases this runtime's state, also when a newer runtime already replaced it
-    core::UnistylesRegistry::get().releaseOwnership(_generation);
+    // state is kept until the runtime is destroyed, as it may still run JS
+    core::UnistylesRegistry::get().resignOwnership(_generation);
 
     [super invalidate];
 }

@@ -18,6 +18,8 @@ struct UnistylesState {
     UnistylesState(const UnistylesState&&) = delete;
 
     bool hasUserConfig = false;
+    bool shouldUsePointsForBreakpoints = false;
+    bool shouldTrackDependencies = false;
     bool hasAdaptiveThemes();
     bool hasInitialTheme();
     bool getPrefersAdaptiveThemes();

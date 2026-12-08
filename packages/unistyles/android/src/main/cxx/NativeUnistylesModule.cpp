@@ -33,8 +33,8 @@ jni::local_ref<BindingsInstallerHolder::javaobject> UnistylesModule::getBindings
 
     return BindingsInstallerHolder::newObjectCxxArgs([self, &nativePlatform](jsi::Runtime& rt, const std::shared_ptr<CallInvoker>& callInvoker) {
         // function is called on: first init and every live reload
-        // newest runtime owns the registry, previous runtime's state is kept until it releases ownership
-        self->_generation = core::UnistylesRegistry::get().takeOwnership();
+        // newest runtime owns the registry, every runtime keeps its state until it's destroyed
+        self->_generation = core::UnistylesRegistry::get().takeOwnership(rt);
 
         // check if this is live reload, if so let's replace UnistylesRuntime with new runtime
         auto hasUnistylesRuntime = HybridObjectRegistry::hasHybridObject("UnistylesRuntime");
