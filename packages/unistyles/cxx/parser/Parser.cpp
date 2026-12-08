@@ -1244,22 +1244,12 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                 }
 
                 if (converters::isTransformOriginPropName(propertyName) && propertyValue.isString()) {
-                    auto maybeTransformOrigin = converters::parseTransformOriginString(propertyValue.asString(rt).utf8(rt));
-
-                    if (maybeTransformOrigin.has_value()) {
-                        convertedStyles.setProperty(
-                            rt,
-                            propertyName.c_str(),
-                            jsi::valueFromDynamic(rt, maybeTransformOrigin.value())
-                        );
-
-                        return;
-                    }
+                    auto transformOrigin = converters::parseTransformOriginString(propertyValue.asString(rt).utf8(rt));
 
                     convertedStyles.setProperty(
                         rt,
                         propertyName.c_str(),
-                        propertyValue
+                        jsi::valueFromDynamic(rt, transformOrigin)
                     );
 
                     return;
