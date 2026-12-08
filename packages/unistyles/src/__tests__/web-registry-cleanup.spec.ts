@@ -17,6 +17,9 @@ const connectedElement = (hash: string) => {
     return element
 }
 
+// the registry checks the document once the commit is done
+const afterCommit = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 beforeEach(() => {
     globalThis.document = new JSDOM().window.document
 })
@@ -34,7 +37,9 @@ describe('web registry cleanup', () => {
         document.body.appendChild(element)
         element.remove()
 
-        await expect(registry.remove(element, hash)).resolves.toBe(true)
+        registry.remove(element, hash)
+        await afterCommit()
+
         expect(registry.css.getStyles()).not.toContain(`.${hash}{`)
     })
 
@@ -47,11 +52,41 @@ describe('web registry cleanup', () => {
         // One commit replaces the element: the old one leaves the document, and the new one connects
         // inside a portal container that is attached to the document only later
         replaced.remove()
-        const removal = registry.remove(replaced, hash)
+        registry.remove(replaced, hash)
         connectedElement(hash)
+        await afterCommit()
 
-        await expect(removal).resolves.toBe(false)
         expect(registry.css.getStyles()).toContain(`.${hash}{margin-bottom:19px;}`)
         expect(registry.add({ marginBottom: 19 }).existingHash).toBe(true)
+    })
+
+    // https://github.com/jpudysz/react-native-unistyles/issues/1402
+    it('keeps the rule of an element hidden by Suspense or Activity without searching the document', async () => {
+        const { hash } = registry.add({ marginBottom: 23 })
+        const hidden = connectedElement(hash)
+        const querySelector = jest.spyOn(document, 'querySelector')
+
+        document.body.appendChild(hidden)
+
+        // React detaches the refs of a hidden subtree, but its elements stay in the document
+        registry.remove(hidden, hash)
+        await afterCommit()
+
+        expect(querySelector).not.toHaveBeenCalled()
+        expect(registry.css.getStyles()).toContain(`.${hash}{margin-bottom:23px;}`)
+    })
+
+    it('drops the old rule of a mounted element whose style changed', async () => {
+        const { hash } = registry.add({ marginBottom: 29 })
+        const element = connectedElement(hash)
+
+        document.body.appendChild(element)
+
+        // the element stays in the document with a new class
+        element.className = 'other'
+        registry.remove(element, hash)
+        await afterCommit()
+
+        expect(registry.css.getStyles()).not.toContain(`.${hash}{`)
     })
 })
