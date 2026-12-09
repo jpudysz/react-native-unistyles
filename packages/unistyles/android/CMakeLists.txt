@@ -28,6 +28,10 @@ include_directories(
     ../cxx/shadowTree
 )
 
+# Unistyles uses React Native's "for frameworks" C++ headers (UIManager, CSS parser, tracing), which warn when
+# the app enables RN_STRICT_API (React Native 0.89+). Acknowledge it for this library only.
+target_compile_definitions(unistyles PRIVATE RN_ALLOW_FRAMEWORKS)
+
 # Nitro appends all Folly Flags, leaving it empty
 string(APPEND CMAKE_CXX_FLAGS " ")
 

@@ -7,7 +7,7 @@
 #include "UnistylesRegistry.h"
 #include "ShadowTreeManager.h"
 #include "ShadowTreeDiagnostics.h"
-#include <cxxreact/ReactNativeVersion.h>
+#include "RNCompat.h"
 #include <atomic>
 
 namespace margelo::nitro::unistyles {

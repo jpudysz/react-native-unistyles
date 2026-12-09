@@ -1,8 +1,17 @@
 #include "BackgroundImageConverter.h"
 
 #include <algorithm>
-#include <cxxreact/ReactNativeVersion.h>
+#include "RNCompat.h"
+
+// ReactNativeFeatureFlags.h is private since 0.89, which exposes enableNativeCSSParsing
+// through ReactNativePublicFeatureFlags.h instead
+#if __has_include(<react/featureflags/ReactNativePublicFeatureFlags.h>)
+#include <react/featureflags/ReactNativePublicFeatureFlags.h>
+#define UNISTYLES_RN_FEATURE_FLAGS facebook::react::ReactNativeFeatureFlags_DO_NOT_USE
+#else
 #include <react/featureflags/ReactNativeFeatureFlags.h>
+#define UNISTYLES_RN_FEATURE_FLAGS facebook::react::ReactNativeFeatureFlags
+#endif
 
 // React Native 0.83 added a C++ CSS parser for background images. Without
 // enableNativeCSSParsing, the native props parser only accepts the processed
@@ -233,7 +242,7 @@ parseBackgroundImageString(const std::string &backgroundImageString) {
 // array and read a string as no background image.
 bool canReactNativeParseBackgroundImageString() {
 #if REACT_NATIVE_VERSION_MAJOR > 0 || REACT_NATIVE_VERSION_MINOR >= 83
-  return facebook::react::ReactNativeFeatureFlags::enableNativeCSSParsing();
+  return UNISTYLES_RN_FEATURE_FLAGS::enableNativeCSSParsing();
 #else
   return false;
 #endif

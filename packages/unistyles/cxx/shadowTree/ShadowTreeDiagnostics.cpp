@@ -2,7 +2,7 @@
 
 #include <array>
 #include <cstdio>
-#include <cxxreact/ReactNativeVersion.h>
+#include "RNCompat.h"
 #include <folly/Conv.h>
 #include <react/renderer/components/image/ImageProps.h>
 // ParagraphProps is platform specific and not exposed by the Android prefab
@@ -13,12 +13,20 @@
 #define UNISTYLES_HAS_BASE_PARAGRAPH_PROPS 0
 #endif
 #include <react/renderer/components/text/TextProps.h>
+#if __has_include(<React/View.h>)
+#include <React/View.h>
+#else
 #include <react/renderer/components/view/BaseViewProps.h>
+#endif
 // background size, position and repeat exist since React Native 0.83
 #if __has_include(<react/renderer/graphics/BackgroundSize.h>)
+#if __has_include(<React/Graphics.h>)
+#include <React/Graphics.h>
+#else
 #include <react/renderer/graphics/BackgroundPosition.h>
 #include <react/renderer/graphics/BackgroundRepeat.h>
 #include <react/renderer/graphics/BackgroundSize.h>
+#endif
 #define UNISTYLES_HAS_BACKGROUND_LAYER_PROPS 1
 #endif
 #include <react/renderer/uimanager/UIManagerBinding.h>
