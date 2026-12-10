@@ -77,9 +77,6 @@ npx skills add jpudysz/react-native-unistyles
 
 ## Sponsors
 
-<a href="https://codemask.com">
-    <img src="https://avatars.githubusercontent.com/u/51229884?s=200&v=4" height="70px" width="70px" alt="codemask" />
-</a>
 <a href="https://github.com/ryanlanciaux">
      <img src="https://avatars.githubusercontent.com/u/85041?v=4" height="70px" width="70px" alt="ryanlanciaux" />
 </a>
@@ -96,6 +93,9 @@ npx skills add jpudysz/react-native-unistyles
 
 ## Past sponsors
 
+<a href="https://codemask.com">
+     <img src="https://avatars.githubusercontent.com/u/51229884?s=200&v=4" height="60px" width="60px" alt="codemask" />
+</a>
 <a href="https://github.com/kmartinezmedia">
      <img src="https://avatars.githubusercontent.com/u/6308123?s=200&v=4" height="60px" width="60px" alt="kmartinezmedia" />
 </a>
