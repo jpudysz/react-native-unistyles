@@ -7,7 +7,7 @@
 #include "ShadowLeafUpdate.h"
 #include "NativeProps.h"
 #include "UnistylesRegistry.h"
-#include <cxxreact/ReactNativeVersion.h>
+#include "RNCompat.h"
 
 namespace margelo::nitro::unistyles::shadow {
 

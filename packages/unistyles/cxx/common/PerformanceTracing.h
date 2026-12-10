@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cxxreact/ReactNativeVersion.h>
+#include "RNCompat.h"
 #include <string>
 #include <vector>
 #include "UnistyleDependency.hpp"

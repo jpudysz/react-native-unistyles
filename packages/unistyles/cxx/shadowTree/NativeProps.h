@@ -1,8 +1,12 @@
 #pragma once
 
 #include <folly/dynamic.h>
+#if __has_include(<React/RendererCore.h>)
+#include <React/RendererCore.h>
+#else
 #include <react/renderer/core/ShadowNodeFamily.h>
-#include <cxxreact/ReactNativeVersion.h>
+#endif
+#include "RNCompat.h"
 #include <algorithm>
 #include <cstdint>
 #include <memory>

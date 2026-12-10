@@ -1,6 +1,6 @@
 #include "TransformOriginConverter.h"
 
-#include <cxxreact/ReactNativeVersion.h>
+#include "RNCompat.h"
 
 // facebook::react::parseUnprocessedTransformOriginString was introduced in
 // React Native 0.85, while conversions.h is available in every supported
@@ -8,7 +8,11 @@
 #if defined(RN_SERIALIZABLE_STATE) &&                                          \
     (REACT_NATIVE_VERSION_MAJOR > 0 || REACT_NATIVE_VERSION_MINOR >= 85) &&    \
     __has_include(<react/renderer/components/view/conversions.h>)
+#if __has_include(<React/View.h>)
+#include <React/View.h>
+#else
 #include <react/renderer/components/view/conversions.h>
+#endif
 #define UNISTYLES_HAS_RN_TRANSFORM_ORIGIN_PARSER 1
 #else
 #include <algorithm>

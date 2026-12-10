@@ -7,6 +7,22 @@ import NitroModules
 typealias CxxDependencyListener = (Array<UnistyleDependency>, UnistylesNativeMiniRuntime) -> Void
 typealias CxxImeListener = (UnistylesNativeMiniRuntime) -> Void
 
+private func runOnMainThreadSync<T>(_ work: () -> T) -> T {
+    if Thread.isMainThread {
+        return work()
+    }
+
+    return withoutActuallyEscaping(work) { work in
+        var result: T?
+
+        RCTUnsafeExecuteOnMainQueueSync {
+            result = work()
+        }
+
+        return result!
+    }
+}
+
 class NativeIOSPlatform: HybridNativePlatformSpec {
     var miniRuntime: UnistylesNativeMiniRuntime?
     var keyboardAnimation = KeyboardAnimation()
@@ -68,13 +84,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             }
         }
 
-        if Thread.isMainThread {
-            return getColorSchemeFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getColorSchemeFn()
-        }
+        return runOnMainThreadSync(getColorSchemeFn)
     }
 
     func getFontScale() -> Double {
@@ -112,13 +122,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             }
         }
 
-        if Thread.isMainThread {
-            return getFontScaleFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getFontScaleFn()
-        }
+        return runOnMainThreadSync(getFontScaleFn)
     }
 
     func getScreenDimensions() -> Dimensions {
@@ -143,13 +147,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             return Dimensions(width: width, height: height)
         }
 
-        if Thread.isMainThread {
-            return getScreenDimensionsFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getScreenDimensionsFn()
-        }
+        return runOnMainThreadSync(getScreenDimensionsFn)
     }
 
     func getOrientation() -> Orientation {
@@ -196,13 +194,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             }
         }
 
-        if Thread.isMainThread {
-            return getContentSizeCategoryFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getContentSizeCategoryFn()
-        }
+        return runOnMainThreadSync(getContentSizeCategoryFn)
     }
 
     func getMainWindow() -> UIWindow? {
@@ -235,13 +227,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             )
         }
 
-        if Thread.isMainThread {
-            return getInsetsFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getInsetsFn()
-        }
+        return runOnMainThreadSync(getInsetsFn)
     }
 
     func getPrefersRtlDirection() -> Bool {
@@ -249,13 +235,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             return RCTI18nUtil.sharedInstance().isRTL()
         }
 
-        if Thread.isMainThread {
-            return getPrefersRtlDirectionFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getPrefersRtlDirectionFn()
-        }
+        return runOnMainThreadSync(getPrefersRtlDirectionFn)
     }
 
     func getStatusBarDimensions() -> Dimensions {
@@ -271,13 +251,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             return Dimensions(width: statusBarSize.width, height: statusBarSize.height)
         }
 
-        if Thread.isMainThread {
-            return getStatusBarDimensionsFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getStatusBarDimensionsFn()
-        }
+        return runOnMainThreadSync(getStatusBarDimensionsFn)
     }
 
     func getPixelRatio() -> Double {
@@ -297,13 +271,7 @@ class NativeIOSPlatform: HybridNativePlatformSpec {
             return window.screen.scale
         }
 
-        if Thread.isMainThread {
-            return getPixelRatioFn()
-        }
-
-        return DispatchQueue.main.sync {
-            return getPixelRatioFn()
-        }
+        return runOnMainThreadSync(getPixelRatioFn)
     }
 
     func setRootViewBackgroundColor(color: Double) throws {
