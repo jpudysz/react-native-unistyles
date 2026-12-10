@@ -11,7 +11,14 @@ import { convertTheme, error, isServer, schemeToTheme } from './utils'
 type RemoveNevers<T> = { [K in keyof T as T[K] extends never | undefined ? never : K]: T[K] }
 type UnistylesSettings = Partial<UnionToIntersection<RemoveNevers<Required<UnistylesConfig>['settings']>>>
 
-const SETTINGS_KEYS = ['adaptiveThemes', 'initialTheme', 'CSSVars', 'nativeBreakpointsMode']
+const SETTINGS_KEYS = new Set(
+    Object.keys({
+        adaptiveThemes: true,
+        initialTheme: true,
+        CSSVars: true,
+        nativeBreakpointsMode: true,
+    } satisfies Record<keyof NonNullable<UnistylesConfig['settings']>, true>),
+)
 
 export class UnistylesState {
     isInitialized = false
@@ -42,6 +49,8 @@ export class UnistylesState {
         if (this.isInitialized) {
             return
         }
+
+        this.assertSettingsKeys(config.settings)
 
         this._config = config
         this.isInitialized = true
@@ -86,13 +95,15 @@ export class UnistylesState {
         })
     }
 
-    private initSettings = (settings?: UnistylesSettings) => {
-        const unexpectedKey = Object.keys(settings ?? {}).find((key) => !SETTINGS_KEYS.includes(key))
+    private assertSettingsKeys = (settings?: UnistylesConfig['settings']) => {
+        const unexpectedKey = Object.keys(settings ?? {}).find((key) => !SETTINGS_KEYS.has(key))
 
         if (unexpectedKey) {
             throw error(`StyleSheet.configure's settings received unexpected key: '${unexpectedKey}'`)
         }
+    }
 
+    private initSettings = (settings?: UnistylesSettings) => {
         this.hasAdaptiveThemes = settings?.adaptiveThemes ?? false
 
         if (settings?.initialTheme && settings.adaptiveThemes) {
