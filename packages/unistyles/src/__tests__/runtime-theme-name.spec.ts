@@ -74,7 +74,7 @@ const createStyleSheet = () => {
 }
 
 const mockBrowser = (scheme: 'light' | 'dark') => {
-    const root = { classList: { add: jest.fn(), remove: jest.fn() } }
+    const root = { classList: { toggle: jest.fn() } }
 
     Object.assign(globalThis, {
         window: {
@@ -169,15 +169,16 @@ describe('UnistylesRuntime.themeName and ScopedTheme (#1295)', () => {
             expect(listener.emitChanges).not.toHaveBeenCalled()
         })
 
-        it('marks the root with the app theme when adaptive themes are disabled while a scope is in the registry', () => {
-            const root = mockBrowser('dark')
-            const { runtime, shadowRegistry } = createServices({ hasAdaptiveThemes: true })
+        it('keeps the app theme when adaptive themes are disabled while a scope is in the registry', () => {
+            const root = mockBrowser('light')
+            const { runtime, shadowRegistry, state } = createServices({ hasAdaptiveThemes: true })
 
-            shadowRegistry.setScopedTheme('light')
+            shadowRegistry.setScopedTheme('premium')
             runtime.setAdaptiveThemes(false)
 
-            expect(root.classList.add).toHaveBeenCalledWith('dark')
-            expect(root.classList.add).not.toHaveBeenCalledWith('light')
+            expect(runtime.themeName).toBe('light')
+            expect(state.themeName).toBe('light')
+            expect(root.classList.toggle).not.toHaveBeenCalled()
         })
     })
 

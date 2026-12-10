@@ -199,18 +199,24 @@ export class UnistylesRuntime {
             return
         }
 
-        this.services.listener.emitChange(UnistyleDependency.AdaptiveThemes)
-
-        if (!isEnabled) {
-            this.services.state.hasAdaptiveThemes = isEnabled
-            this.rootElement?.classList.add(this.themeName ?? '')
-
+        if (isEnabled && (!this.services.state.themes.has('light') || !this.services.state.themes.has('dark'))) {
             return
         }
 
-        this.rootElement?.classList.remove(this.themeName ?? '')
-        this.setTheme(schemeToTheme(this.colorScheme) as AppThemeName)
+        const themeName = this.themeName
+
+        this.services.state.themeName = themeName
         this.services.state.hasAdaptiveThemes = isEnabled
+
+        if (!isServer() && this.services.state.CSSVars && themeName) {
+            this.rootElement?.classList.toggle(themeName, !isEnabled)
+        }
+
+        this.services.listener.emitChanges(
+            themeName === this.themeName
+                ? [UnistyleDependency.AdaptiveThemes]
+                : [UnistyleDependency.AdaptiveThemes, UnistyleDependency.Theme, UnistyleDependency.ThemeName],
+        )
     }
 
     setRootViewBackgroundColor = (color: string) => {
