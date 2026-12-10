@@ -14,7 +14,6 @@
 #include <cxxreact/ReactNativeVersion.h>
 #endif
 
-// version checks would silently evaluate to 0 without it
 #ifndef REACT_NATIVE_VERSION_MINOR
 #error "Unistyles: React Native version macros are not defined"
 #endif

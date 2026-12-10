@@ -7,10 +7,6 @@ import NitroModules
 typealias CxxDependencyListener = (Array<UnistyleDependency>, UnistylesNativeMiniRuntime) -> Void
 typealias CxxImeListener = (UnistylesNativeMiniRuntime) -> Void
 
-// Runs UIKit reads on the main thread for callers on the JS thread. React Native's main thread can block on the JS
-// thread (synchronous event beats, more frequent since 0.89), so DispatchQueue.main.sync deadlocks there.
-// RCTUnsafeExecuteOnMainQueueSync goes through React Native's main queue coordinator, which runs this work
-// while the main thread waits for the JS thread
 private func runOnMainThreadSync<T>(_ work: () -> T) -> T {
     if Thread.isMainThread {
         return work()

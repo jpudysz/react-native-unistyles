@@ -3,8 +3,6 @@
 #include <algorithm>
 #include "RNCompat.h"
 
-// ReactNativeFeatureFlags.h is private since 0.89, which exposes enableNativeCSSParsing
-// through ReactNativePublicFeatureFlags.h instead
 #if __has_include(<react/featureflags/ReactNativePublicFeatureFlags.h>)
 #include <react/featureflags/ReactNativePublicFeatureFlags.h>
 #define UNISTYLES_RN_FEATURE_FLAGS facebook::react::ReactNativeFeatureFlags_DO_NOT_USE

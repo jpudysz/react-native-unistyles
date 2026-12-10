@@ -18,8 +18,6 @@ Pod::Spec.new do |s|
     "ios/**/*.{swift,h,mm}",
     "cxx/**/*.{h,cpp,hpp}"
   ]
-  # RN_ALLOW_FRAMEWORKS: Unistyles uses React Native's "for frameworks" C++ headers, which warn
-  # when the app enables RN_STRICT_API (React Native 0.89+). Acknowledged for this pod only.
   s.pod_target_xcconfig = {
     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
     "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) FOLLY_NO_CONFIG FOLLY_CFG_NO_COROUTINES FOLLY_MOBILE RN_ALLOW_FRAMEWORKS"
