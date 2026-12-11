@@ -3,6 +3,7 @@
 #include "BackgroundImageConverter.h"
 #include "BackgroundLayerConverter.h"
 #include "FontVariationSettingsConverter.h"
+#include "FontWeightConverter.h"
 #include "TransformOriginConverter.h"
 #include <iomanip>
 #include <sstream>
@@ -1239,6 +1240,21 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                     skippedPropNames.insert(propertyName);
 
                     return;
+                }
+
+                // React Native converts a number in JS, Android's TextInput only reads the string
+                if (converters::isFontWeightPropName(propertyName) && propertyValue.isNumber()) {
+                    auto maybeFontWeight = converters::fontWeightToString(propertyValue.asNumber());
+
+                    if (maybeFontWeight.has_value()) {
+                        convertedStyles.setProperty(
+                            rt,
+                            propertyName.c_str(),
+                            jsi::String::createFromUtf8(rt, maybeFontWeight.value())
+                        );
+
+                        return;
+                    }
                 }
 
                 if (converters::isTransformOriginPropName(propertyName) && propertyValue.isString()) {
