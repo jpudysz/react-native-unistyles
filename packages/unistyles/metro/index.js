@@ -66,7 +66,7 @@ var METRO_INTEGRATION = "metro";
 var import_node_fs = __toESM(require("node:fs"));
 var import_node_path = __toESM(require("node:path"));
 var DEEP_IMPORTS = [...REACT_NATIVE_COMPONENT_NAMES, "ViewNativeComponent", "TextNativeComponent"];
-var PASSTHROUGH_PACKAGES = ["react-native", "@react-native", "react-native-web"];
+var PASSTHROUGH_PACKAGES = ["react-native", "@react-native", "react-native-web", "react-native-worklets"];
 var getRealPath = (filePath) => {
   try {
     return import_node_fs.default.realpathSync(filePath);
