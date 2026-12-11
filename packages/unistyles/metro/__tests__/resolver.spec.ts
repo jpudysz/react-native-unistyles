@@ -200,6 +200,25 @@ describe.each([
             })
         })
 
+        it('should not resolve the react-native-worklets Bundle Mode shim back to Unistyles', () => {
+            const shim = join('node_modules', 'react-native-worklets', 'bundleMode', 'shims', 'reactNativeShim.js')
+            const bundleModeResolveRequest = createResolveRequest({
+                unistylesRoot,
+                integration: 'withUnistylesConfig',
+                upstream: (context, moduleName, platform) =>
+                    moduleName === 'react-native' && context.originModulePath !== shim
+                        ? { type: 'sourceFile', filePath: shim }
+                        : upstream(context, moduleName, platform),
+                path: platformPath,
+            })
+            const resolveFrom = (origin: string) =>
+                bundleModeResolveRequest({ originModulePath: origin, resolveRequest: upstream }, 'react-native', 'ios')
+
+            expect(resolveFrom(APP)).toEqual({ type: 'sourceFile', filePath: componentsIndex })
+            expect(resolveFrom(componentsIndex)).toEqual({ type: 'sourceFile', filePath: shim })
+            expect(resolveFrom(shim)).toEqual({ type: 'sourceFile', filePath: RESOLUTIONS['react-native'] })
+        })
+
         it('should resolve to Unistyles on web, where it resolves to react-native-web', () => {
             expect(resolve(APP, 'react-native', 'web')).toEqual({ type: 'sourceFile', filePath: componentsIndex })
         })

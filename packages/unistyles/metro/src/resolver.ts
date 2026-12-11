@@ -10,7 +10,8 @@ import { REACT_NATIVE_COMPONENT_NAMES } from '../../plugin/src/consts'
 export const DEEP_IMPORTS = [...REACT_NATIVE_COMPONENT_NAMES, 'ViewNativeComponent', 'TextNativeComponent']
 
 // packages that implement the components Unistyles wraps, their imports stay untouched
-const PASSTHROUGH_PACKAGES = ['react-native', '@react-native', 'react-native-web']
+// react-native-worklets re-exports react-native from its Bundle Mode shim
+const PASSTHROUGH_PACKAGES = ['react-native', '@react-native', 'react-native-web', 'react-native-worklets']
 
 type ResolverConfig = {
     // real path of the react-native-unistyles package
