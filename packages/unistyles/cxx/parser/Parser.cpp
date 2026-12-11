@@ -1242,19 +1242,14 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                     return;
                 }
 
-                // React Native converts a number in JS, Android's TextInput only reads the string
                 if (converters::isFontWeightPropName(propertyName) && propertyValue.isNumber()) {
-                    auto maybeFontWeight = converters::fontWeightToString(propertyValue.asNumber());
+                    convertedStyles.setProperty(
+                        rt,
+                        propertyName.c_str(),
+                        propertyValue.toString(rt)
+                    );
 
-                    if (maybeFontWeight.has_value()) {
-                        convertedStyles.setProperty(
-                            rt,
-                            propertyName.c_str(),
-                            jsi::String::createFromUtf8(rt, maybeFontWeight.value())
-                        );
-
-                        return;
-                    }
+                    return;
                 }
 
                 if (converters::isTransformOriginPropName(propertyName) && propertyValue.isString()) {
