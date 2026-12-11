@@ -3,6 +3,7 @@
 #include "BackgroundImageConverter.h"
 #include "BackgroundLayerConverter.h"
 #include "FontVariationSettingsConverter.h"
+#include "FontWeightConverter.h"
 #include "TransformOriginConverter.h"
 #include <iomanip>
 #include <sstream>
@@ -1237,6 +1238,16 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
 
                     // React throws for an invalid value, so leave the prop to React
                     skippedPropNames.insert(propertyName);
+
+                    return;
+                }
+
+                if (converters::isFontWeightPropName(propertyName) && propertyValue.isNumber()) {
+                    convertedStyles.setProperty(
+                        rt,
+                        propertyName.c_str(),
+                        propertyValue.toString(rt)
+                    );
 
                     return;
                 }
