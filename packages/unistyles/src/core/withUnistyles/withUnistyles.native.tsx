@@ -9,7 +9,7 @@ import React, {
 } from 'react'
 
 import type { UnistylesValues } from '../../types'
-import type { Mappings } from './types'
+import type { Mappings, WrappableComponent } from './types'
 
 import { ScopedThemeContext } from '../../components/ScopedThemeContext'
 import { UnistyleDependency, UnistylesShadowRegistry } from '../../specs'
@@ -18,11 +18,6 @@ import { TRACK_DEPENDENCIES } from '../trackDependencies'
 import { useProxifiedUnistyles } from '../useProxifiedUnistyles'
 import { listener } from '../useProxifiedUnistyles/listener'
 import { maybeWarnAboutMultipleUnistyles } from '../warn'
-
-// @ts-expect-error
-type GenericComponentProps<P> = ComponentProps<P>
-// @ts-expect-error
-type GenericComponentRef<T> = ComponentRef<T>
 
 type UnistylesSecrets = {
     uni__getStyles: () => Record<string, any>
@@ -92,7 +87,7 @@ const serializeStyles = (styles: unknown) => {
 export const listenToStyleChanges = (
     dependencies: Array<UnistyleDependency>,
     getStyles: () => unknown,
-    onChange: VoidFunction,
+    onChange: () => void,
 ) => {
     let lastStyles = serializeStyles(getStyles())
 
@@ -110,11 +105,11 @@ export const listenToStyleChanges = (
     })
 }
 
-export const withUnistyles = <TComponent, TMappings extends GenericComponentProps<TComponent>>(
+export const withUnistyles = <TComponent extends WrappableComponent, TMappings extends ComponentProps<TComponent>>(
     Component: TComponent,
     mappings?: Mappings<TMappings>,
 ) => {
-    type TProps = GenericComponentProps<TComponent>
+    type TProps = ComponentProps<TComponent>
     type PropsWithUnistyles = Partial<TProps> & {
         uniProps?: Mappings<TProps>
     }
@@ -123,7 +118,7 @@ export const withUnistyles = <TComponent, TMappings extends GenericComponentProp
         contentContainerStyle?: UnistylesValues
     }
 
-    return ({ ref, ...props }: PropsWithUnistyles & { ref?: Ref<GenericComponentRef<TComponent>> }) => {
+    return ({ ref, ...props }: PropsWithUnistyles & { ref?: Ref<ComponentRef<TComponent>> }) => {
         const narrowedProps = props as PropsWithUnistyles & UnistyleStyles
         const NativeComponent = Component as ComponentType
 
