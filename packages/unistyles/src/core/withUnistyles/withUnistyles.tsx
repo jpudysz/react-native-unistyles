@@ -1,23 +1,18 @@
 import React, { type ComponentType, type ComponentProps, type ComponentRef, type Ref } from 'react'
 
 import type { UnistylesValues } from '../../types'
-import type { Mappings } from './types'
+import type { Mappings, WrappableComponent } from './types'
 
 import { deepMergeObjects } from '../../utils'
 import { getClassName } from '../getClassname'
 import { useProxifiedUnistyles } from '../useProxifiedUnistyles'
 import { maybeWarnAboutMultipleUnistyles } from '../warn'
 
-// @ts-expect-error
-type GenericComponentProps<T> = ComponentProps<T>
-// @ts-expect-error
-type GenericComponentRef<T> = ComponentRef<T>
-
-export const withUnistyles = <TComponent, TMappings extends GenericComponentProps<TComponent>>(
+export const withUnistyles = <TComponent extends WrappableComponent, TMappings extends ComponentProps<TComponent>>(
     Component: TComponent,
     mappings?: Mappings<TMappings>,
 ) => {
-    type TProps = GenericComponentProps<TComponent>
+    type TProps = ComponentProps<TComponent>
     type PropsWithUnistyles = Partial<TProps> & {
         uniProps?: Mappings<TProps>
     }
@@ -26,7 +21,7 @@ export const withUnistyles = <TComponent, TMappings extends GenericComponentProp
         contentContainerStyle?: UnistylesValues
     }
 
-    return ({ ref, ...props }: PropsWithUnistyles & { ref?: Ref<GenericComponentRef<TComponent>> }) => {
+    return ({ ref, ...props }: PropsWithUnistyles & { ref?: Ref<ComponentRef<TComponent>> }) => {
         const narrowedProps = props as PropsWithUnistyles & UnistyleStyles
         const [classNames, animatedStyles] = getClassName(narrowedProps.style, true) ?? []
         const contentContainerStyleClassNames = getClassName(narrowedProps.contentContainerStyle)

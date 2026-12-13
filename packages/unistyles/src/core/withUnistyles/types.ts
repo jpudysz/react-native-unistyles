@@ -1,3 +1,5 @@
+import type { JSX, JSXElementConstructor } from 'react'
+
 import type { UnistylesMiniRuntime } from '../../specs'
 import type { UnistylesTheme } from '../../types'
 
@@ -8,3 +10,5 @@ export type Mappings<T = {}> = (
     theme: UnistylesTheme,
     rt: UnistylesMiniRuntime,
 ) => Omit<Partial<T>, SupportedStyleProps> & { key?: string }
+
+export type WrappableComponent = keyof JSX.IntrinsicElements | JSXElementConstructor<any>

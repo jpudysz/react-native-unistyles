@@ -17,6 +17,12 @@ type SetProps = {
 }
 type HydrateState = Array<[string, Array<[string, Array<[string, any]>]>]>
 
+declare global {
+    interface Window {
+        __UNISTYLES_STATE__: ReturnType<CSSState['getState']>
+    }
+}
+
 const forEachClassName = (
     classNames: ClassNames | undefined,
     callback: (mediaQuery: string, className: string) => void,

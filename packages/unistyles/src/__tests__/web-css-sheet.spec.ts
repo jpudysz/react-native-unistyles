@@ -510,7 +510,7 @@ describe('Web CSS sheet', () => {
 
             expect(describeSheet()).toEqual(['@media all{.hash{color: red;}}'])
         } finally {
-            delete window.__UNISTYLES_STATE__
+            Reflect.deleteProperty(window, '__UNISTYLES_STATE__')
         }
     })
 
