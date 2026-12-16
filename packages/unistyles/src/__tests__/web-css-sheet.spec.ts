@@ -6,17 +6,9 @@ type DOM = { window: Window & typeof globalThis }
 // The React Native preset can't run in the jsdom environment, so the tests bring their own document
 const { JSDOM } = jest.requireActual('jsdom') as { JSDOM: new () => DOM }
 
-jest.mock('../web/services', () => ({
-    services: {
-        runtime: {
-            breakpoints: { xs: 0, md: 768 },
-        },
-    },
-}))
-
 let dom: DOM
 
-const createState = () => new CSSState({ runtime: {} } as never)
+const createState = () => new CSSState({ runtime: { breakpoints: { xs: 0, md: 768 } } } as never)
 // Pseudo-classes and breakpoints aren't part of the native style types
 const add = (state: CSSState, hash: string, values: Record<string, unknown>) => state.add(hash, values as never)
 const getTag = () => document.getElementById('unistyles-web') as HTMLStyleElement

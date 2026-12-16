@@ -7,7 +7,6 @@ import type { UnistylesRuntime } from '../runtime'
 
 import { ColorScheme, Orientation } from '../../specs/types'
 import { isAnimatedStyleHandle, isDefined, isUnistylesMq, parseMq } from '../../utils'
-import * as unistyles from '../services'
 import { UNI_GENERATED_KEYS, type UniGeneratedKey, type UniGeneratedStyle } from '../types'
 import { hyphenate, keyInObject, reduceObject } from './common'
 
@@ -73,7 +72,7 @@ export const removeInlineStyles = (values: UnistylesValues) => {
     return returnValue
 }
 
-export const getMediaQuery = (query: string, allBreakpoints: Array<string>) => {
+export const getMediaQuery = (runtime: UnistylesRuntime, query: string, allBreakpoints: Array<string>) => {
     if (Object.values(Orientation).includes(query as Orientation)) {
         return `@media (orientation: ${query})`
     }
@@ -92,10 +91,11 @@ export const getMediaQuery = (query: string, allBreakpoints: Array<string>) => {
         return `@media ${queries}`
     }
 
-    const breakpointValue = unistyles.services.runtime.breakpoints[query as keyof UnistylesBreakpoints] ?? 0
+    const breakpoints = runtime.breakpoints
+    const breakpointValue = breakpoints[query as keyof UnistylesBreakpoints] ?? 0
     const nextBreakpoint = allBreakpoints
-        .filter((b): b is keyof UnistylesBreakpoints => b in unistyles.services.runtime.breakpoints)
-        .map((b) => unistyles.services.runtime.breakpoints[b] as number)
+        .filter((b): b is keyof UnistylesBreakpoints => b in breakpoints)
+        .map((b) => breakpoints[b] as number)
         .sort((a, b) => a - b)
         .find((b) => b > breakpointValue)
     // Viewport widths are fractional CSS px under browser zoom / OS scaling, so an integer
