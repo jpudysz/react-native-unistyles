@@ -1,3 +1,4 @@
+import type { UnistylesRuntime } from '../runtime'
 import type { CSSState } from './state'
 
 import { isPseudoClass } from '../convert/pseudo'
@@ -42,7 +43,12 @@ const setStyle = (state: StyleTarget, props: SetProps) => {
     state.set({ ...props, className: getChildrenClassName(props.className), value: childrenValue })
 }
 
-export const convertToCSS = (hash: string, value: Record<string, any>, state: StyleTarget) => {
+export const convertToCSS = (
+    hash: string,
+    value: Record<string, any>,
+    state: StyleTarget,
+    runtime: UnistylesRuntime,
+) => {
     Object.entries(value).forEach(([styleKey, styleValue]) => {
         if (styleKey[0] === '_') {
             const isStylePseudoClass = isPseudoClass(styleKey)
@@ -52,7 +58,7 @@ export const convertToCSS = (hash: string, value: Record<string, any>, state: St
                 if (typeof pseudoStyleValue === 'object' && pseudoStyleValue !== null) {
                     const allBreakpoints = Object.keys(styleValue)
                     Object.entries(pseudoStyleValue).forEach(([breakpointStyleKey, breakpointStyleValue]) => {
-                        const mediaQuery = getMediaQuery(pseudoStyleKey, allBreakpoints)
+                        const mediaQuery = getMediaQuery(runtime, pseudoStyleKey, allBreakpoints)
 
                         setStyle(state, {
                             mediaQuery,
@@ -86,7 +92,7 @@ export const convertToCSS = (hash: string, value: Record<string, any>, state: St
                         return breakpointStyleKey in value
                     })
                     .map(([key]) => key)
-                const mediaQuery = getMediaQuery(styleKey, allBreakpoints)
+                const mediaQuery = getMediaQuery(runtime, styleKey, allBreakpoints)
 
                 setStyle(state, {
                     mediaQuery,

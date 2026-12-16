@@ -63,11 +63,16 @@ export class CSSState {
     add = (hash: string, values: UnistylesValues) => {
         const styles: MapType = new Map()
 
-        convertToCSS(hash, convertUnistyles(values, this.services.runtime), {
-            set: ({ className, propertyKey, value, mediaQuery = '' }) => {
-                safeGetMap(safeGetMap(styles, mediaQuery), className).set(propertyKey, value)
+        convertToCSS(
+            hash,
+            convertUnistyles(values, this.services.runtime),
+            {
+                set: ({ className, propertyKey, value, mediaQuery = '' }) => {
+                    safeGetMap(safeGetMap(styles, mediaQuery), className).set(propertyKey, value)
+                },
             },
-        })
+            this.services.runtime,
+        )
 
         const previousClassNames = this.owners.get(hash)
 
