@@ -1,0 +1,24 @@
+diff --git a/lib/parser.js b/lib/parser.js
+index 11febb6069e022d5fe9fabc881f8fda7f3451cd7..2823bd0dd610f35cfbf4c99b6644fd5013ff9c62 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -219,6 +219,7 @@ function parseTreeRecursive(context, request, options, output, resolve) {
+         if (options.transform &&
+             (ext === typescript_1.default.Extension.Ts || ext === typescript_1.default.Extension.Tsx)) {
+             typescript_1.default.transpileModule(code, {
++                fileName: ext === typescript_1.default.Extension.Tsx ? 'module.tsx' : 'module.ts',
+                 compilerOptions: typescriptTransformOptions,
+                 transformers: {
+                     after: [() => (node) => (source = node)],
+diff --git a/lib/parser.mjs b/lib/parser.mjs
+index 0cffd0cad65c72dd25a12aee0f873b7708be53b1..7695767a511115895f69f14a978680d3f06106eb 100644
+--- a/lib/parser.mjs
++++ b/lib/parser.mjs
+@@ -216,6 +216,7 @@ function parseTreeRecursive(context, request, options, output, resolve) {
+         if (options.transform &&
+             (ext === ts.Extension.Ts || ext === ts.Extension.Tsx)) {
+             ts.transpileModule(code, {
++                fileName: ext === ts.Extension.Tsx ? 'module.tsx' : 'module.ts',
+                 compilerOptions: typescriptTransformOptions,
+                 transformers: {
+                     after: [() => (node) => (source = node)],
