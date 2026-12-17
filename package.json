@@ -21,5 +21,8 @@
   "packageManager": "bun@1.3.2",
   "engines": {
     "node": ">= 20.18.0"
+  },
+  "patchedDependencies": {
+    "dpdm@4.3.0": "patches/dpdm@4.3.0.patch"
   }
 }
