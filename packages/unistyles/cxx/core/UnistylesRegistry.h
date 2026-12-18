@@ -68,8 +68,8 @@ struct UnistylesRegistry: public StyleSheetRegistry {
     core::Unistyle::Shared getUnistyleById(uint64_t generation, std::string unistyleID);
     std::vector<LinkedFamilySnapshot> getLinkedFamiliesSnapshot();
     size_t getPendingUpdatesCount();
-    void addCommittedInstanceHandles(std::vector<InstanceHandle::Shared>&& instanceHandles);
-    std::vector<InstanceHandle::Shared> takeCommittedInstanceHandles();
+    void addCommittedInstanceHandles(uint64_t generation, std::vector<InstanceHandle::Shared>&& instanceHandles);
+    std::vector<InstanceHandle::Shared> takeCommittedInstanceHandles(uint64_t generation);
 
     // newest installed runtime owns the registry, generation 0 means no owner
     // every runtime keeps its own state until React Native destroys it, as it may run JS up to that point

@@ -464,7 +464,14 @@ size_t core::UnistylesRegistry::getPendingUpdatesCount() {
     });
 }
 
-void core::UnistylesRegistry::addCommittedInstanceHandles(std::vector<InstanceHandle::Shared>&& instanceHandles) {
+void core::UnistylesRegistry::addCommittedInstanceHandles(uint64_t generation, std::vector<InstanceHandle::Shared>&& instanceHandles) {
+    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+
+    // runtime was replaced during the commit, its handles can't outlive it
+    if (!this->isCurrent(generation)) {
+        return;
+    }
+
     if (this->_committedInstanceHandles.empty()) {
         this->_committedInstanceHandles = std::move(instanceHandles);
 
@@ -478,6 +485,13 @@ void core::UnistylesRegistry::addCommittedInstanceHandles(std::vector<InstanceHa
     );
 }
 
-std::vector<InstanceHandle::Shared> core::UnistylesRegistry::takeCommittedInstanceHandles() {
+std::vector<InstanceHandle::Shared> core::UnistylesRegistry::takeCommittedInstanceHandles(uint64_t generation) {
+    std::lock_guard<std::mutex> lock(this->_ownershipMutex);
+
+    // runtime was replaced, the handles belong to the next one
+    if (!this->isCurrent(generation)) {
+        return {};
+    }
+
     return std::exchange(this->_committedInstanceHandles, {});
 }
