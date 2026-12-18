@@ -376,7 +376,7 @@ void HybridStyleSheet::applyDependencyChanges(jsi::Runtime& rt, std::vector<Unis
     }
 
     // after the commit, so listeners can point React at the committed nodes
-    registry.addCommittedInstanceHandles(std::move(committedInstanceHandles));
+    registry.addCommittedInstanceHandles(this->_unistylesRuntime->generation, std::move(committedInstanceHandles));
 
     UNISTYLES_TRACE_SECTION("notifyListeners");
 
