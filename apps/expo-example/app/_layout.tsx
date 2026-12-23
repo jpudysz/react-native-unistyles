@@ -38,6 +38,7 @@ export default function RootLayout() {
                 <Stack.Screen name="frozen-list" options={{ title: 'Frozen list' }} />
                 <Stack.Screen name="mount-on-resize" options={{ title: 'Mount on resize' }} />
                 <Stack.Screen name="undefined-props" options={{ title: 'Undefined props' }} />
+                <Stack.Screen name="text-size" options={{ title: 'Text size' }} />
                 <Stack.Screen name="status-bar" options={{ title: 'Status bar' }} />
                 <Stack.Screen name="insets" options={{ title: 'Insets' }} />
                 <Stack.Screen name="e2e" options={{ title: 'E2E' }} />
