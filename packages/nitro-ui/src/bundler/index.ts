@@ -44,7 +44,15 @@ const COMPILED_MODULE = join(SRC, 'compiled.ts')
 const isSkipped = (id: string) =>
     id.startsWith('\0') || id.startsWith(SRC + sep) || id.includes(`${sep}nitro-ui-renderer${sep}`)
 
-export default function unistylesBundlerPlugin(_context: unknown, options?: UnistylesBundlerOptions) {
+// what this uses of the context NitroUI passes to a plugin
+type PluginContext = { target?: string }
+
+export default function unistylesBundlerPlugin(context: PluginContext | undefined, options?: UnistylesBundlerOptions) {
+    // the plugins of an app also run for its home screen widgets, which have no React and no NitroUI views
+    if (context?.target === 'widget') {
+        return null
+    }
+
     const inline = options?.inline !== false
 
     return {
@@ -62,7 +70,7 @@ export default function unistylesBundlerPlugin(_context: unknown, options?: Unis
 
                 if (magicString === undefined) {
                     throw new Error(
-                        'unistyles/bundler needs the RolldownMagicString Rolldown passes to transform hooks. Run it in NitroUI 0.4 or newer.',
+                        'unistyles/bundler needs the RolldownMagicString Rolldown passes to transform hooks. Run it in NitroUI 0.8 or newer.',
                     )
                 }
 

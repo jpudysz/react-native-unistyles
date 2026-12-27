@@ -49,7 +49,8 @@ let nextControllerId = 1
 let observed = new WeakMap<ControllerLike, ControllerState>()
 
 // A style a view rejects makes the update throw. Started by the app (setTheme), the app gets the error.
-// Started by the platform, nobody would catch it and it could take the app down, so it is logged.
+// Started by the platform, nobody would catch it and it could take the app down, so it is logged and
+// reported the way NitroUI reports an error a render threw.
 const fromNative =
     <Value>(listener: (value: Value) => void) =>
     (value: Value) => {
@@ -57,6 +58,7 @@ const fromNative =
             listener(value)
         } catch (failure) {
             console.error(failure)
+            ;(globalThis as { reportError?: (error: unknown) => void }).reportError?.(failure)
         }
     }
 

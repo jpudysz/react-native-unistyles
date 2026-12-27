@@ -4,10 +4,22 @@ import { Fragment, createElement as h, createRef, useLayoutEffect, useState } fr
 
 import type { RawStyle } from '../core/resolve'
 
+import { renderRoot as renderUnistylesRoot } from '../components/root'
 import { frameFor, type HostFrame } from '../core/frames'
 import { GLOBAL_SCOPE } from '../core/state'
+import { state } from '../core/state'
 import { Image, StyleSheet, Text, UnistylesRuntime, View } from '../index'
-import { FakeController, type FakeView, nativeStats, processColor, renderRoot } from './react/fake-renderer'
+import {
+    FakeController,
+    type FakeView,
+    Image as NitroImage,
+    nativeStats,
+    processColor,
+    renderRoot,
+    Text as NitroText,
+    useWindowScene,
+    ViewControllerContext,
+} from './react/fake-renderer'
 import { layoutStats } from './react/preload'
 import { findAll, mountApp, resetAll, settle } from './react/util'
 
@@ -250,6 +262,150 @@ describe('props NitroUI added in 0.4.0', () => {
         } finally {
             warn.mockRestore()
         }
+    })
+})
+
+describe('props that behave like in NitroUI 0.8.0', () => {
+    const tap = {} as never
+
+    for (const [name, props] of [
+        ['gestures', { gestureRecognizers: [tap] }],
+        ['an empty list of gestures', { gestureRecognizers: [] }],
+        ['gestures, and touches turned off', { gestureRecognizers: [tap], isUserInteractionEnabled: false }],
+        ['touches turned off, and gestures', { isUserInteractionEnabled: false, gestureRecognizers: [tap] }],
+        ['touches turned on', { isUserInteractionEnabled: true }],
+    ] as Array<[string, object]>) {
+        it(`a Text takes touches as NitroUI's does: ${name}`, async () => {
+            const controller = await mountApp(
+                h(Fragment, null, h(Text, props as never, 'text'), h(NitroText, props as never, 'text')),
+            )
+            const [ours, theirs] = findAll(controller.view, 'Text')
+
+            expect(ours?.state.isUserInteractionEnabled).toBe(theirs?.state.isUserInteractionEnabled)
+        })
+    }
+
+    it('shows an SF Symbol, and keeps the image when it is rendered again with an equal one', async () => {
+        let set: (name: string) => void = () => {}
+        const App = () => {
+            const [name, setName] = useState('star')
+            const image = { sfSymbol: name, weight: 'bold' }
+
+            set = setName
+
+            return h(Fragment, null, h(Image, { image } as never), h(NitroImage, { image } as never))
+        }
+        const controller = await mountApp(h(App))
+        const [ours, theirs] = findAll(controller.view, 'Image')
+
+        expect(ours?.state.image).toMatchObject({ symbol: 'star', weight: 'bold' })
+        // NitroUI loads a symbol once, for every view that shows it
+        expect(ours?.state.image).toBe(theirs?.state.image)
+
+        set('heart')
+        await settle()
+
+        expect(ours?.state.image).toMatchObject({ symbol: 'heart' })
+        expect(ours?.state.image).toBe(theirs?.state.image)
+    })
+
+    it('does not set the image again for a new object with the same symbol', async () => {
+        let again: () => void = () => {}
+        const App = () => {
+            const [count, setCount] = useState(0)
+
+            again = () => setCount(count + 1)
+
+            return h(Image, { image: { sfSymbol: 'star' } } as never)
+        }
+
+        await mountApp(h(App))
+
+        const writes = nativeStats.byName.image
+
+        again()
+        await settle()
+
+        expect(nativeStats.byName.image).toBe(writes as number)
+    })
+
+    it('says how to add a Material Symbol the build did not include', async () => {
+        const error = spyOn(console, 'error').mockImplementation(() => {})
+
+        try {
+            await mountApp(h(Image, { image: { materialSymbol: 'star' } } as never))
+
+            expect(error.mock.calls.flat().map(String).join(' ')).toContain('nitro-ui-material-symbols/bundler')
+        } finally {
+            error.mockRestore()
+        }
+    })
+
+    it('warns about scaleZ, which NitroUI removed', async () => {
+        const warn = spyOn(console, 'warn').mockImplementation(() => {})
+
+        try {
+            await mountApp(h(View, { style: { scaleZ: 2 } } as never))
+
+            expect(warn.mock.calls.join()).toContain('scaleZ')
+        } finally {
+            warn.mockRestore()
+        }
+    })
+})
+
+describe('a window', () => {
+    it('gives its scene to the app', async () => {
+        const scene = { windows: [] }
+        let found: unknown
+        const App = () => {
+            found = useWindowScene()
+
+            return null
+        }
+
+        renderUnistylesRoot(h(App), new FakeController() as never, scene as never)
+        await settle()
+
+        expect(found).toBe(scene)
+    })
+
+    it('leaves nothing behind when it closes, and the next one is kept up to date', async () => {
+        const styles = create((theme: Theme) => ({ box: { background: theme.bg, padding: theme.gap } }))
+        const first = new FakeController()
+        const second = new FakeController()
+        const open = (controller: FakeController) =>
+            renderUnistylesRoot(
+                h(ViewControllerContext, { value: controller as never }, h(View, { style: styles.box })),
+                controller as never,
+            )
+        const close = open(first)
+
+        await settle()
+
+        const [closed] = findAll(first.view, 'View')
+
+        close()
+        await settle()
+
+        expect(findAll(first.view)).toEqual([])
+        expect(first.listenerCount).toBe(0)
+        expect(state.controllers.size).toBe(0)
+
+        open(second)
+        await settle()
+
+        const solves = layoutStats.solves
+
+        UnistylesRuntime.updateTheme('light' as never, () => ({ bg: '#ff0000', fg: '#000000', gap: 20 }) as never)
+        await settle()
+
+        const [shown] = findAll(second.view, 'View')
+
+        expect(shown?.state.background).toBe(processColor('#ff0000'))
+        expect(shown?.layoutValues['NLSetPadding:NLTop']).toEqual(['NLTop', 20, 'NLPoint'])
+        expect(layoutStats.solves - solves).toBe(1)
+        expect(closed?.state.background).toBe(processColor('#ffffff'))
     })
 })
 

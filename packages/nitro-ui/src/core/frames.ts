@@ -237,6 +237,13 @@ const retainLater = (instance: HostInstance) => {
 
 const hostInstances = new WeakMap<object, HostInstance>()
 
+// False once React has taken the ref of the view away: it is deleted, or hidden by <Activity>.
+export const isAttached = (view: object) => {
+    const instance = hostInstances.get(view)
+
+    return instance !== undefined && instance.mounted && !instance.leaving
+}
+
 // The setter of the `uni` prop. NitroUI calls it when it creates the view and when a commit brings a new
 // frame, next to the other props and before it lays the views out.
 export const commitHost = (view: object, frame: HostFrame) => {
@@ -303,12 +310,15 @@ export const refFor = (userRef: UserRef): ((view: unknown) => unknown) => {
             const cleanup = setUserRef(userRef, view)
 
             return () => {
-                detach?.()
-
-                if (typeof cleanup === 'function') {
-                    cleanup()
-                } else {
-                    setUserRef(userRef, null)
+                // the user's first: until it is done, the view is attached (see `isAttached`)
+                try {
+                    if (typeof cleanup === 'function') {
+                        cleanup()
+                    } else {
+                        setUserRef(userRef, null)
+                    }
+                } finally {
+                    detach?.()
                 }
             }
         }

@@ -14,7 +14,7 @@ import Seo from '../../../../components/Seo.astro'
 >
 
 <Aside type="caution" title="Alpha">
-Unistyles for NitroUI is in alpha, and so is NitroUI itself. It works with NitroUI 0.4.x.
+Unistyles for NitroUI is in alpha, and so is NitroUI itself. It works with NitroUI 0.8.x.
 </Aside>
 
 [NitroUI](https://nitro-ui.com) is Margelo's React framework for native apps. Unistyles for NitroUI brings `StyleSheet.create` with themes, breakpoints, media queries and variants to it. When the theme, the screen size or the safe area changes, Unistyles updates the native views directly, without rendering your components again.
@@ -156,6 +156,25 @@ declare module 'unistyles' {
 ```
 
 With `mode: 'compat'` in the types, `settings.mode` can't be left out of `StyleSheet.configure`: the app would run in `strict` and drop every React Native name. NitroUI's own names keep working in `compat`, so you can move a StyleSheet over one property at a time and switch to `strict` at the end. The [package README](https://github.com/jpudysz/react-native-unistyles/tree/main/packages/nitro-ui) lists every translated property.
+
+### Styles that follow the size of a container
+
+[Breakpoints](/v3/references/breakpoints) and media queries follow the window. NitroUI's `useViewSize` works with Unistyles components. Pass the size to a dynamic function. The component renders again when its size changes:
+
+```tsx
+const styles = StyleSheet.create((theme) => ({
+    card: (width: number) => ({
+        flexDirection: width >= 400 ? 'row' : 'column',
+        gap: theme.gap(1),
+    }),
+}))
+
+const Card = () => {
+    const { ref, size } = useViewSize() // from nitro-ui-renderer
+
+    return <View ref={ref} style={styles.card(size?.width ?? 0)} />
+}
+```
 
 ### Not available yet
 

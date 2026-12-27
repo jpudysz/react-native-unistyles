@@ -1,4 +1,9 @@
-import { registerApp as registerNitroApp, renderRoot as renderNitroRoot, type ViewController } from 'nitro-ui-renderer'
+import {
+    registerApp as registerNitroApp,
+    renderRoot as renderNitroRoot,
+    type ViewController,
+    type WindowScene,
+} from 'nitro-ui-renderer'
 import {
     type ComponentType,
     createElement,
@@ -101,6 +106,10 @@ export const registerApp = (App: ComponentType) => {
     registerNitroApp(UnistylesApp)
 }
 
-/** NitroUI's `renderRoot`, with what Unistyles needs in the root. */
-export const renderRoot = (element: ReactElement, rootViewController: ViewController) =>
-    renderNitroRoot(withAnchor(element), rootViewController)
+/**
+ * NitroUI's `renderRoot`, with what Unistyles needs in the root.
+ * @param scene - the scene from `Application.registerRoot`, for `useWindowScene`
+ * @returns a function that unmounts the element. Pass it to `Window.addOnClosedListener`.
+ */
+export const renderRoot = (element: ReactElement, rootViewController: ViewController, scene?: WindowScene) =>
+    renderNitroRoot(withAnchor(element), rootViewController, scene)

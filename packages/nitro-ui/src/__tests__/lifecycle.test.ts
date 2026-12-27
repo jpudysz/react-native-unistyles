@@ -417,8 +417,9 @@ describe('screens', () => {
 
         await mountApp(h(App))
 
-        // more screens than the changes Unistyles remembers
-        for (let opened = 1; opened < 21; opened++) {
+        // More screens than the changes Unistyles remembers. With 21, the engine could hold on to the last one
+        // depending on which tests ran before. With 41 or 81 it let all of them go.
+        for (let opened = 1; opened < 41; opened++) {
             setOpen(false)
             await settle()
             setOpen(true)
@@ -428,12 +429,12 @@ describe('screens', () => {
         setOpen(false)
         await settle()
 
-        for (let attempt = 0; attempt < 20 && collected < 21; attempt++) {
+        for (let attempt = 0; attempt < 20 && collected < 41; attempt++) {
             Bun.gc(true)
             await settle()
         }
 
-        expect(collected).toBe(21)
+        expect(collected).toBe(41)
     })
 })
 

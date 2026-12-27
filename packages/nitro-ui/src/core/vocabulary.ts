@@ -30,7 +30,7 @@ const BUCKET_OF = new Map<string, Bucket>([
     ...keys(
         'style',
         'opacity cornerRadius maskedCorners cornerCurve borderColor background ' +
-            'translateX translateY translateZ scale scaleX scaleY scaleZ rotate boxShadow androidBoxShadowRenderer ' +
+            'translateX translateY translateZ scale scaleX scaleY rotate boxShadow androidBoxShadowRenderer ' +
             'tintColor filter',
     ),
     ...keys('text', 'color fontSize fontWeight font textAlign lineHeight'),
