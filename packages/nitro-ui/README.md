@@ -10,7 +10,7 @@
 `StyleSheet.create` with themes, breakpoints, media queries and variants for [NitroUI](https://nitro-ui.com).
 When a theme, the screen size or the safe area changes, Unistyles writes the new values straight to the native views. Your components are not rendered again.
 
-> Alpha. NitroUI itself is in alpha and changes often. It works with NitroUI 0.4.x.
+> Alpha. NitroUI itself is in alpha and changes often. It works with NitroUI 0.8.x.
 
 It is a separate package from `react-native-unistyles`: written in TypeScript only, with no C++ core, because NitroUI has no shadow tree to update.
 
@@ -33,7 +33,7 @@ import { App } from './App'
 registerApp(App)
 ```
 
-Then add the bundler plugin to `app.json`. It needs a NitroUI CLI that reads `bundler.plugins` (0.4.0), and edits modules with the Rolldown that NitroUI bundles with, so it adds no dependencies of its own:
+Then add the bundler plugin to `app.json`. It edits modules with the Rolldown that NitroUI bundles with, so it adds no dependencies of its own:
 
 ```json
 {
@@ -173,6 +173,25 @@ Differences from `react-native-unistyles`:
 - `theme` in a StyleSheet stands for the current theme: read its properties, don't compare it with the object you registered.
 
 Not there yet: font scale, RTL, status bar and navigation bar. NitroUI doesn't expose them, they need a native module.
+
+## Styles that follow the size of a container
+
+Breakpoints and media queries follow the window. NitroUI's `useViewSize` works with Unistyles components. Pass the size to a dynamic function. The component renders again when its size changes:
+
+```tsx
+const styles = StyleSheet.create((theme) => ({
+    card: (width: number) => ({
+        flexDirection: width >= 400 ? 'row' : 'column',
+        gap: theme.gap(1),
+    }),
+}))
+
+const Card = () => {
+    const { ref, size } = useViewSize() // from nitro-ui-renderer
+
+    return <View ref={ref} style={styles.card(size?.width ?? 0)} />
+}
+```
 
 ## How updates work
 

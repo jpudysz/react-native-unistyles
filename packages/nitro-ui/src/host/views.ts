@@ -1,7 +1,15 @@
-import { Application, registerView, viewPropsSetters } from 'nitro-ui-renderer'
-import { ImageView, Label } from 'nitro-ui-renderer/hybrids'
+import {
+    Application,
+    type ImageProps,
+    loadSymbolImage,
+    registerView,
+    throwUnbundledMaterialSymbol,
+    viewPropsSetters,
+} from 'nitro-ui-renderer'
+import { Label } from 'nitro-ui-renderer/hybrids'
 
 import { commitHost, type HostFrame } from '../core/frames'
+import { createImageView, settingGestures } from './images'
 
 // NitroUI's View, Text (Label) and Image under other names, with one more prop: `uni`, the frame
 // Unistyles resolved (core/frames.ts). Its setter writes layout, style and typography, so React never
@@ -15,6 +23,41 @@ const withUni = (setters: Setters): object =>
     Object.assign(Object.create(viewPropsSetters) as object, setters, {
         uni: (view: object, frame: HostFrame) => commitHost(view, frame),
     })
+
+type Interaction = {
+    // the `isUserInteractionEnabled` prop, if set
+    explicit: boolean | undefined
+    hasGestures: boolean
+}
+
+const interactions = new WeakMap<object, Interaction>()
+
+// A label takes touches only when it is asked to, so a Text with gestures asks for them. The prop wins
+// over that, in whichever order NitroUI sets the two.
+const updateInteraction = (view: { isUserInteractionEnabled: boolean }, change: Partial<Interaction>) => {
+    const next: Interaction = { explicit: undefined, hasGestures: false, ...interactions.get(view), ...change }
+
+    interactions.set(view, next)
+    view.isUserInteractionEnabled = next.explicit ?? next.hasGestures
+}
+
+type ImageSource = ImageProps['image']
+
+const toNativeImage = (source: ImageSource) => {
+    if (source === undefined || source === null) {
+        return source
+    }
+
+    if ('materialSymbol' in source) {
+        // the plugin of nitro-ui-material-symbols replaces every one it finds with an imported image
+        return throwUnbundledMaterialSymbol(source)
+    }
+
+    // NitroUI keeps one native image per symbol, so equal sources give the same one
+    return 'sfSymbol' in source ? loadSymbolImage(source) : source
+}
+
+const isSymbol = (source: ImageSource) => source !== undefined && source !== null && 'sfSymbol' in source
 
 export const VIEW_TYPE = register('UnistylesView', () => Application.createView(), withUni({}))
 
@@ -42,9 +85,11 @@ export const TEXT_TYPE = register(
                 )
             }
         },
+        isUserInteractionEnabled: (view, value) => {
+            updateInteraction(view, { explicit: value })
+        },
         gestureRecognizers: (view, value) => {
-            // a label takes touches only when it is asked to
-            view.isUserInteractionEnabled = value !== undefined && value !== null
+            updateInteraction(view, { hasGestures: value !== undefined && value !== null && value.length > 0 })
             viewPropsSetters.gestureRecognizers?.(view, value)
         },
     }),
@@ -53,10 +98,20 @@ export const TEXT_TYPE = register(
 // the props of NitroUI's Image (components/Image/Image.tsx)
 export const IMAGE_TYPE = register(
     'UnistylesImage',
-    () => new ImageView(),
+    createImageView,
     withUni({
-        image: (view, value) => {
-            view.image = value
+        gestureRecognizers: (view, value) => {
+            settingGestures(() => viewPropsSetters.gestureRecognizers?.(view, value))
+        },
+        image: (view, value: ImageSource, previous: ImageSource) => {
+            const image = toNativeImage(value)
+
+            // a new object for the same symbol, eg. an inline one, keeps the image
+            if (isSymbol(value) && isSymbol(previous) && toNativeImage(previous) === image) {
+                return
+            }
+
+            view.image = image
         },
         recyclingKey: (view, value) => {
             view.recyclingKey = value

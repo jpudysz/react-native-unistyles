@@ -170,6 +170,7 @@ describe('UnistylesRuntime', () => {
 
     it('reports a style that a view rejects when the change came from the platform, instead of throwing into it', () => {
         const error = spyOn(console, 'error').mockImplementation(() => {})
+        const report = spyOn(globalThis, 'reportError').mockImplementation(() => {})
         const styles = create((_: Theme, rt: any) => ({ box: { paddingTop: rt.insets.top } }))
         const controller = createController()
         const box = mountComponent(() => styles.box as Layer, { controller })
@@ -187,7 +188,10 @@ describe('UnistylesRuntime', () => {
 
         expect(() => controller.setInsets({ top: 20 })).not.toThrow()
         expect(error).toHaveBeenCalledTimes(1)
+        // NitroUI hands it to the app's crash reporter
+        expect(report).toHaveBeenCalledTimes(1)
         error.mockRestore()
+        report.mockRestore()
     })
 })
 

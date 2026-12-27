@@ -6,9 +6,13 @@
 // So these tests exercise real React and the real NitroUI diffing, without a device.
 import { mock } from 'bun:test'
 
+import * as fakeViews from './fake-views'
+
 const scope = globalThis as any
 
 scope.__DEV__ = true
+// installed by NitroUI's runtime: it hands uncaught errors to the native side
+scope.reportError = () => {}
 
 export const layoutStats = { writes: 0, solves: 0, applies: 0 }
 
@@ -91,6 +95,17 @@ const factory = () => require('./fake-renderer.ts')
 
 mock.module('nitro-ui-renderer', factory)
 mock.module(require.resolve('nitro-ui-renderer'), factory)
-mock.module('nitro-ui-renderer/hybrids', factory)
-// NitroUI's renderer reads the platform for its iOS-only development hints, which these tests leave out
-mock.module('nitro-ui-core', () => ({ Platform: { OS: 'android' } }))
+
+// the native classes NitroUI's own View, Text and Image are created with
+const views = () => fakeViews
+
+mock.module('nitro-ui-renderer/hybrids', views)
+
+for (const path of ['hybrids', 'specs/Image/ImageView.nitro', 'specs/Image/ImageFactory.nitro']) {
+    mock.module(require.resolve(`@nitro/${path}`), views)
+}
+
+// NitroUI's renderer reads the platform for its iOS-only behavior. Tests that need that switch it.
+export const platform: { OS: 'ios' | 'android' } = { OS: 'android' }
+
+mock.module('nitro-ui-core', () => ({ Platform: platform }))

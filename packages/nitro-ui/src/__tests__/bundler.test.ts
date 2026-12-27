@@ -36,6 +36,9 @@ const body = (code: string) => {
 // whitespace the plugin leaves where it removed props doesn't matter
 const squash = (code: string | undefined) => code?.replace(/\s+/g, ' ')
 
+// the plugin in the build of an app
+const appPlugin = () => unistylesBundlerPlugin(undefined) as NonNullable<ReturnType<typeof unistylesBundlerPlugin>>
+
 const IMPORTS = `import { View, Text, Image } from 'unistyles'\n`
 
 describe('registerApp and renderRoot', () => {
@@ -51,6 +54,13 @@ describe('registerApp and renderRoot', () => {
 
     it('leave a module that does not import them as it is', () => {
         expect(compile(`import { View } from 'nitro-ui-renderer'\nexport const A = () => <View />`)).toBeUndefined()
+    })
+})
+
+describe('the build of a widget', () => {
+    it('is left alone, it has no React and no NitroUI views', () => {
+        expect(unistylesBundlerPlugin({ target: 'widget' })).toBeNull()
+        expect(unistylesBundlerPlugin({ target: 'app' })).not.toBeNull()
     })
 })
 
@@ -351,7 +361,7 @@ describe('the plugin', () => {
     const meta = (code: string) => ({ moduleType: 'tsx', magicString: new RolldownMagicString(code) })
 
     it('skips Unistyles itself and NitroUI', () => {
-        const plugin = unistylesBundlerPlugin(undefined)
+        const plugin = appPlugin()
         const code = `${IMPORTS}export const A = () => <View />`
         const run = (id: string) => plugin.transform.handler.call({ parse }, code, id, meta(code))
 
@@ -361,7 +371,7 @@ describe('the plugin', () => {
     })
 
     it('returns the RolldownMagicString it was given, so Rolldown builds the source map', () => {
-        const plugin = unistylesBundlerPlugin(undefined)
+        const plugin = appPlugin()
         const code = `${IMPORTS}export const A = () => <View />`
         const given = meta(code)
         const result = plugin.transform.handler.call({ parse }, code, '/app/src/App.tsx', given)
@@ -371,7 +381,7 @@ describe('the plugin', () => {
     })
 
     it("leaves a module it can't parse to the bundler, which reports the error", () => {
-        const plugin = unistylesBundlerPlugin(undefined)
+        const plugin = appPlugin()
         const code = `${IMPORTS}export const A = () => <View`
 
         expect(plugin.transform.handler.call({ parse }, code, '/app/A.tsx', meta(code))).toBeNull()

@@ -2,11 +2,23 @@ import '../unistyles'
 
 import { createRef, type RefObject, useLayoutEffect, useState } from 'react'
 import { beforeEach, describe, expect, it, render, waitFor } from 'nitro-ui-harness'
-import { Appearance, processColor, Text as NitroText, View as NitroView, type ViewRef } from 'nitro-ui-renderer'
-import type { Label } from 'nitro-ui-renderer/hybrids'
+import { Platform } from 'nitro-ui-core'
+import {
+  Appearance,
+  Image as NitroImage,
+  loadSymbolImage,
+  processColor,
+  TapGestureRecognizer,
+  Text as NitroText,
+  useViewSize,
+  View as NitroView,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import type { ImageView, Label } from 'nitro-ui-renderer/hybrids'
 import {
   Display,
   Hide,
+  Image,
   mq,
   ScopedTheme,
   StyleSheet,
@@ -454,6 +466,80 @@ describe('a direct write leaves a native view as NitroUI would', () => {
       expect(directRenders).toBe(1)
     })
   }
+})
+
+describe('props that behave like in NitroUI', () => {
+  it('lets isUserInteractionEnabled win over the gestures of a Text', async () => {
+    const tappable = createRef<Label>()
+    const disabled = createRef<Label>()
+    const gestures = [new TapGestureRecognizer()]
+
+    await render(
+      <View>
+        <Text ref={tappable} gestureRecognizers={gestures}>On</Text>
+        <Text ref={disabled} gestureRecognizers={gestures} isUserInteractionEnabled={false}>Off</Text>
+      </View>,
+    )
+
+    expect(tappable.current?.isUserInteractionEnabled).toBe(true)
+    expect(disabled.current?.isUserInteractionEnabled).toBe(false)
+  })
+
+  if (Platform.OS === 'ios') {
+    it('shows an SF Symbol', async () => {
+      const image = createRef<ImageView>()
+
+      await render(<Image ref={image} image={{ sfSymbol: 'star.fill' }} style={{ width: 24, height: 24 }} />)
+
+      expect(image.current?.image).toBe(loadSymbolImage({ sfSymbol: 'star.fill' }))
+    })
+
+    for (const [name, Kind] of [["NitroUI's", NitroImage], ["Unistyles'", Image]] as const) {
+      it(`frees ${name} image view when it is deleted`, async () => {
+        const image = createRef<ImageView>()
+        const screen = await render(<Kind ref={image} image={{ sfSymbol: 'star.fill' }} />)
+        const native = image.current
+
+        expect(native?.getFrame()).toBeDefined()
+        await screen.unmount()
+
+        // a disposed view can't be used any more
+        await waitFor(() => expect(() => native?.getFrame()).toThrow())
+      })
+    }
+  }
+})
+
+describe('styles that follow the size of a container', () => {
+  const sized = StyleSheet.create((theme) => ({
+    box: (container: number) => ({
+      width: container >= 200 ? 100 : 40,
+      height: 10,
+      background: theme.colors.card,
+    }),
+  }))
+
+  function Panel({ width }: { width: number }) {
+    const { ref, size } = useViewSize()
+
+    return (
+      <View ref={ref} style={{ width }}>
+        <View ref={inner} style={sized.box(size?.width ?? 0)} />
+      </View>
+    )
+  }
+
+  it("work with NitroUI's useViewSize and a dynamic function", async () => {
+    const screen = await render(<Panel width={240} />)
+
+    await waitFor(() => expect(frameOf(inner)).toEqual(expect.objectContaining({ width: 100 })))
+
+    await screen.rerender(<Panel width={120} />)
+    await waitFor(() => expect(frameOf(inner)).toEqual(expect.objectContaining({ width: 40 })))
+
+    UnistylesRuntime.setTheme('dark')
+    expect(inner.current?.backgroundColor).toBe(processColor(darkTheme.colors.card))
+  })
 })
 
 describe('the real screen', () => {
