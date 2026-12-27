@@ -94,7 +94,15 @@ export class UnistylesShadowRegistry {
                 } as UnistylesValues
             })
 
-            return deepMergeObjects(...allStyles)
+            const mergedStyles = deepMergeObjects(...allStyles)
+            // deepMergeObjects merges arrays by index, the merged style depends on what any of its styles depends on
+            const dependencies = new Set(allStyles.flatMap((style) => extractUnistyleDependencies(style)))
+
+            if (dependencies.size > 0) {
+                Object.assign(mergedStyles, { uni__dependencies: Array.from(dependencies) })
+            }
+
+            return mergedStyles
         }
 
         // without the Babel plugin, styles depend on everything their StyleSheet read and on what their own dynamic functions and getters read
