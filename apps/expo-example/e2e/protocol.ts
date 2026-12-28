@@ -24,6 +24,7 @@ export const SCENARIOS = [
     'interactions',
     'inline-override',
     'undefined-reset',
+    'text-size',
     'ime',
     'rn-appearance',
     'rtl',

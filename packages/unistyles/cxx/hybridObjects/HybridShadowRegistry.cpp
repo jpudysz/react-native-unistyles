@@ -348,11 +348,19 @@ jsi::Value HybridShadowRegistry::refreshReactNodes(jsi::Runtime &rt, const jsi::
             continue;
         }
 
-        wrapper->shadowNode = wrapper->shadowNode->clone({
+        auto reactNode = wrapper->shadowNode->clone({
             .props = ShadowNodeFragment::propsPlaceholder(),
             .children = std::make_shared<const std::vector<std::shared_ptr<const ShadowNode>>>(committedNode->getChildren()),
             .state = committedNode->getState(),
         });
+
+        // it keeps the layout from before the update, and Yoga doesn't measure it again when only a deeper node
+        // (eg. a Text) was resized
+        if (auto layoutableNode = std::dynamic_pointer_cast<LayoutableShadowNode>(reactNode)) {
+            layoutableNode->dirtyLayout();
+        }
+
+        wrapper->shadowNode = reactNode;
     }
 
     auto result = jsi::Array(rt, unpromotedIndices.size());

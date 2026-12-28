@@ -431,6 +431,20 @@ export const scenarios: Record<ScenarioId, (a: Actions) => Promise<void>> = {
         await a.back()
         await a.checkpoint()
     },
+    // #1428: a theme change resizes a text right after a commit from the UI thread, the footer around it must keep its new
+    // height when React commits again
+    'text-size': async a => {
+        await a.push('/text-size')
+        await a.act('text-size.resize', 'dark')
+        await a.expect('text-size.check')
+        await a.act('text-size.render')
+        await a.expect('text-size.check')
+        await a.act('text-size.resize', 'light')
+        await a.act('text-size.render')
+        await a.expect('text-size.check')
+        await a.back()
+        await a.checkpoint()
+    },
     // Needs the host to flip the OS appearance
     // Appearance.setColorScheme overrides the app's color scheme (iOS key window, Android Activity uiMode),
     // adaptive themes follow it like the OS and go back to the OS once it is unspecified
