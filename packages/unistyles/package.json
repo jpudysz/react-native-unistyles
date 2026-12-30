@@ -15,7 +15,7 @@
     "plugin:build": "node plugin/esbuild.js",
     "repack:plugin:build": "node repack-plugin/esbuild.js",
     "metro:build": "node metro/esbuild.js",
-    "circular:check": "dpdm --no-warning --no-tree -T --exit-code circular:1 src/**/*.ts",
+    "circular:check": "dpdm --no-warning --no-tree -T --exit-code circular:1 'src/**/*.ts'",
     "components:build": "node build-components.js"
   },
   "main": "lib/commonjs/index.js",
@@ -215,7 +215,7 @@
     "babel-plugin-tester": "12.0.0",
     "commitlint": "21.2.4",
     "concurrently": "10.0.6",
-    "dpdm": "4.3.0",
+    "dpdm": "5.0.0",
     "esbuild": "0.28.2",
     "jest": "30.5.2",
     "jscodeshift": "17.4.0",
