@@ -8,7 +8,12 @@ import { hyphenate } from '../../utils'
 import { normalizeColor, normalizeNumericValue } from '../utils'
 import { getObjectStyle } from './objectStyle'
 
-const getDropShadowStyle = (dropShadow: DropShadowValue) => {
+const getDropShadowStyle = (dropShadow: DropShadowValue | string) => {
+    // A string such as '2px 4px 1px red' is already valid CSS
+    if (typeof dropShadow === 'string') {
+        return dropShadow
+    }
+
     const { offsetX = 0, offsetY = 0, standardDeviation = 0, color = '#000' } = dropShadow
 
     return `${normalizeColor(String(color))} ${normalizeNumericValue(offsetX)} ${normalizeNumericValue(offsetY)} ${normalizeNumericValue(standardDeviation)}`
@@ -21,6 +26,10 @@ export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntim
             string,
             any
         >
+
+        if (typeof dropShadowValue === 'string') {
+            return [{ dropShadow: getDropShadowStyle(dropShadowValue) }]
+        }
 
         if (typeof dropShadowValue !== 'object') {
             return []
