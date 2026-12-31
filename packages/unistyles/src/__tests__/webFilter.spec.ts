@@ -140,7 +140,7 @@ describe('filter on web', () => {
         ).toEqual({
             filter: '',
             sm: { filter: 'drop-shadow(red 1px 2px 0)' },
-            md: { filter: 'blur(4px) drop-shadow(red 1px 2px 0)' },
+            md: { filter: 'drop-shadow(red 1px 2px 0) blur(4px)' },
         })
     })
 
