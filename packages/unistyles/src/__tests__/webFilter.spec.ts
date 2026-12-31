@@ -111,4 +111,48 @@ describe('filter on web', () => {
             md: { filter: 'drop-shadow(red 2px 2px 0)' },
         })
     })
+
+    it('reads a media query next to breakpoints', () => {
+        // what mq.only.width(700) returns
+        const wide = ':w[700, Infinity]'
+
+        expect(
+            convertUnistyles(
+                { filter: [{ blur: { sm: 1, md: 4 } }, { brightness: { [wide]: 0.5 } }] } as never,
+                runtime,
+            ),
+        ).toEqual({
+            filter: '',
+            sm: { filter: 'blur(1px)' },
+            md: { filter: 'blur(4px)' },
+            [wide]: { filter: 'blur(4px) brightness(0.5)' },
+        })
+    })
+
+    it('converts a dropShadow and a filter that use different breakpoints', () => {
+        expect(
+            convertUnistyles(
+                {
+                    filter: [{ dropShadow: { offsetX: 1, offsetY: { sm: 2 }, color: 'red' } }, { blur: { md: 4 } }],
+                } as never,
+                runtime,
+            ),
+        ).toEqual({
+            filter: '',
+            sm: { filter: 'drop-shadow(red 1px 2px 0)' },
+            md: { filter: 'blur(4px) drop-shadow(red 1px 2px 0)' },
+        })
+    })
+
+    it('uses the default for a dropShadow value without any entry', () => {
+        expect(
+            convertUnistyles({ filter: [{ dropShadow: { offsetX: 1, offsetY: {}, color: 'red' } }] } as never, runtime),
+        ).toEqual({ filter: 'drop-shadow(red 1px 0 0)' })
+    })
+
+    it('leaves out a null filter', () => {
+        expect(convertUnistyles({ filter: [{ blur: null }, { brightness: 0.5 }] } as never, runtime)).toEqual({
+            filter: 'brightness(0.5)',
+        })
+    })
 })
