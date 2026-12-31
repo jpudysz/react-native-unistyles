@@ -5,7 +5,7 @@ import type { Filters } from '../types'
 
 import { isUnistylesMq } from '../../../utils'
 import { hyphenate } from '../../utils'
-import { normalizeColor, normalizeNumericValue } from '../utils'
+import { getStyleBreakpoints, getStyleForBreakpoint, normalizeColor, normalizeNumericValue } from '../utils'
 import { getObjectStyle } from './objectStyle'
 
 const getDropShadowStyle = (dropShadow: DropShadowValue) => {
@@ -13,6 +13,10 @@ const getDropShadowStyle = (dropShadow: DropShadowValue) => {
 
     return `${normalizeColor(String(color))} ${normalizeNumericValue(offsetX)} ${normalizeNumericValue(offsetY)} ${normalizeNumericValue(standardDeviation)}`
 }
+
+// Only blur takes a length. A hueRotate number stays without a unit, it's invalid in React Native too
+const normalizeFilterValue = (key: string, value: number | string) =>
+    key === 'blur' ? normalizeNumericValue(value) : value
 
 export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntime) => {
     const restFilters = filters.filter((filter) => Object.keys(filter)[0] !== 'dropShadow')
@@ -34,9 +38,19 @@ export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntim
         )
 
         if (breakpoints.length === 0) {
+            const getStyle = (breakpoint: string) =>
+                getDropShadowStyle(getStyleForBreakpoint(dropShadowValue as DropShadowValue, runtime, breakpoint))
+            // Each value of the shadow can be set per breakpoint too
+            const valueBreakpoints = getStyleBreakpoints(dropShadowValue)
+
             return [
                 {
-                    dropShadow: getDropShadowStyle(dropShadowValue as DropShadowValue),
+                    dropShadow:
+                        valueBreakpoints.length === 0
+                            ? getStyle('')
+                            : Object.fromEntries(
+                                  valueBreakpoints.map((breakpoint) => [breakpoint, getStyle(breakpoint)]),
+                              ),
                 },
             ]
         }
@@ -51,6 +65,7 @@ export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntim
     return getObjectStyle(
         [...restFilters, ...dropShadow],
         'filter',
-        (key, value) => `${hyphenate(key)}(${normalizeNumericValue(value as number | string)})`,
+        (key, value) => `${hyphenate(key)}(${normalizeFilterValue(key, value as number | string)})`,
+        runtime,
     )
 }
