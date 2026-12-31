@@ -72,6 +72,11 @@ export const removeInlineStyles = (values: UnistylesValues) => {
     return returnValue
 }
 
+// `all` changes nothing in CSS. It tells an mq from a breakpoint, also when both cover the same widths
+const MQ_PREFIX = '@media all'
+
+export const isMqMediaQuery = (mediaQuery: string) => mediaQuery.startsWith(MQ_PREFIX)
+
 export const getMediaQuery = (runtime: UnistylesRuntime, query: string, allBreakpoints: Array<string>) => {
     if (Object.values(Orientation).includes(query as Orientation)) {
         return `@media (orientation: ${query})`
@@ -80,7 +85,8 @@ export const getMediaQuery = (runtime: UnistylesRuntime, query: string, allBreak
     if (isUnistylesMq(query)) {
         const { minWidth, maxWidth, minHeight, maxHeight } = parseMq(query)
 
-        const queries = [
+        return [
+            MQ_PREFIX,
             minWidth ? `(min-width: ${minWidth}px)` : undefined,
             maxWidth ? `(max-width: ${maxWidth}px)` : undefined,
             minHeight ? `(min-height: ${minHeight}px)` : undefined,
@@ -88,7 +94,6 @@ export const getMediaQuery = (runtime: UnistylesRuntime, query: string, allBreak
         ]
             .filter(Boolean)
             .join(' and ')
-        return `@media ${queries}`
     }
 
     const breakpoints = runtime.breakpoints
