@@ -14,6 +14,22 @@ const getDropShadowStyle = (dropShadow: DropShadowValue) => {
     return `${normalizeColor(String(color))} ${normalizeNumericValue(offsetX)} ${normalizeNumericValue(offsetY)} ${normalizeNumericValue(standardDeviation)}`
 }
 
+// A number is in pixels for blur and in degrees for hueRotate, CSS takes the other filters without a unit
+const normalizeFilterValue = (key: string, value: number | string) => {
+    if (typeof value !== 'number') {
+        return value
+    }
+
+    switch (key) {
+        case 'blur':
+            return normalizeNumericValue(value)
+        case 'hueRotate':
+            return `${value}deg`
+        default:
+            return value
+    }
+}
+
 export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntime) => {
     const restFilters = filters.filter((filter) => Object.keys(filter)[0] !== 'dropShadow')
     const dropShadow = (() => {
@@ -51,6 +67,6 @@ export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntim
     return getObjectStyle(
         [...restFilters, ...dropShadow],
         'filter',
-        (key, value) => `${hyphenate(key)}(${normalizeNumericValue(value as number | string)})`,
+        (key, value) => `${hyphenate(key)}(${normalizeFilterValue(key, value as number | string)})`,
     )
 }
