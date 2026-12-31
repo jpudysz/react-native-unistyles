@@ -63,9 +63,11 @@ const parseBoxShadow = (str: string): BoxShadow | undefined => {
 }
 
 export const parseBoxShadowString = (str: string): Array<BoxShadow> => {
+    // a newline separates values like a space does, as in React Native's own parser
     const parts = str
+        .replace(/\n/g, ' ')
         .split(/,(?![^()]*\))/)
-        .map((part) => part.trim().replace('\n', ''))
+        .map((part) => part.trim())
         .filter(Boolean)
         .map(parseBoxShadow)
         .filter(Boolean) as Array<BoxShadow>
