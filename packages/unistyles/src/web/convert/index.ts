@@ -84,7 +84,7 @@ export const convertUnistyles = (value: UnistylesValues, runtime: UnistylesRunti
         }
 
         if (isBoxShadow(unistylesKey, unistylesValue)) {
-            return getBoxShadow(unistylesValue)
+            return getBoxShadow(unistylesValue, runtime)
         }
 
         // Transforms
