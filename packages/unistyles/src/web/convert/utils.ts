@@ -6,7 +6,10 @@ import type { BoxShadowValue } from 'react-native'
 import normalizeColors from '@react-native/normalize-colors'
 
 import type { TransformStyles } from '../../types/core'
+import type { UnistylesRuntime } from '../runtime'
 
+import { parseMq } from '../../utils'
+import { keyInObject } from '../utils'
 import { type AllShadow, type AllShadowKeys, BOX_SHADOW_STYLES, type Filters, TEXT_SHADOW_STYLES } from './types'
 
 export const isTransform = (key: string, value: any): value is Array<TransformStyles> =>
@@ -31,6 +34,46 @@ export const isFontVariationSettings = (key: string, value: any): value is Recor
     value !== null &&
     !Array.isArray(value) &&
     Object.values(value).every((axisValue) => typeof axisValue === 'number')
+
+export const isBreakpointValue = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+
+// Like on native, a value without an entry for the breakpoint uses the nearest smaller one
+// A media query counts as its min width, a height one or an orientation as 0
+export const getValueForBreakpoint = (
+    value: Record<string, unknown>,
+    runtime: UnistylesRuntime,
+    breakpoint: string,
+) => {
+    if (keyInObject(value, breakpoint)) {
+        return value[breakpoint]
+    }
+
+    const breakpoints = Object.entries(runtime.breakpoints)
+    const width = breakpoints.find(([key]) => key === breakpoint)?.[1] ?? parseMq(breakpoint).minWidth ?? 0
+    const [nearest] = breakpoints
+        .filter(([key, minWidth]) => minWidth <= width && keyInObject(value, key))
+        .sort(([, a], [, b]) => b - a)
+
+    return nearest && value[nearest[0]]
+}
+
+export const getStyleForBreakpoint = <TStyle extends object>(
+    style: TStyle,
+    runtime: UnistylesRuntime,
+    breakpoint: string,
+) =>
+    Object.fromEntries(
+        Object.entries(style).map(([key, value]) => [
+            key,
+            isBreakpointValue(value) ? getValueForBreakpoint(value, runtime, breakpoint) : value,
+        ]),
+    ) as TStyle
+
+export const getStyleBreakpoints = (style: object) =>
+    Object.values(style)
+        .filter(isBreakpointValue)
+        .flatMap((value) => Object.keys(value))
 
 export const normalizeNumericValue = (value: number | string) =>
     value && typeof value === 'number' ? `${value}px` : value

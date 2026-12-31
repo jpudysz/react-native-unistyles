@@ -1,5 +1,7 @@
+import type { UnistylesRuntime } from '../../runtime'
+
 import { deepMergeObjects } from '../../../utils'
-import { keyInObject } from '../../utils'
+import { getValueForBreakpoint, isBreakpointValue } from '../utils'
 
 type Styles = Record<string, any>
 type Normalize<TStyles extends Styles> = (key: keyof TStyles, value: TStyles[keyof TStyles]) => any
@@ -9,7 +11,7 @@ const createStylesValue = <TStyles extends Styles>(styles: Array<TStyles>, norma
         .map((style) => {
             const [key] = Object.keys(style)
 
-            if (!key) {
+            if (!key || style[key] === null) {
                 return undefined
             }
 
@@ -22,21 +24,16 @@ export const getObjectStyle = <TStyles extends Styles>(
     styles: Array<TStyles>,
     styleKey: string,
     normalize: Normalize<TStyles>,
+    runtime: UnistylesRuntime,
 ) => {
     const breakpoints = new Set<string>()
     const normalStyles: Array<TStyles> = []
 
     styles.forEach((style) => {
-        const [property] = Object.keys(style)
+        const [value] = Object.values(style)
 
-        if (!property) {
-            return
-        }
-
-        const value = style[property]
-
-        if (typeof value === 'object' && !Array.isArray(value)) {
-            Object.keys(value ?? {}).forEach((breakpoint) => breakpoints.add(breakpoint))
+        if (isBreakpointValue(value)) {
+            Object.keys(value).forEach((breakpoint) => breakpoints.add(breakpoint))
 
             return
         }
@@ -44,30 +41,25 @@ export const getObjectStyle = <TStyles extends Styles>(
         normalStyles.push(style)
     })
 
-    const breakpointStyles = Array.from(breakpoints).flatMap((breakpoint) => {
+    // A breakpoint overrides the whole property, so it repeats the styles that aren't set per breakpoint
+    const breakpointStyles = Array.from(breakpoints).map((breakpoint) => {
         const stylesPerBreakpoint = styles.flatMap((style) => {
-            const [property] = Object.keys(style)
+            const [[property, value] = []] = Object.entries(style)
 
-            if (!property) {
-                return []
+            if (!property || !isBreakpointValue(value)) {
+                return [style]
             }
 
-            const value = style[property]
+            const breakpointValue = getValueForBreakpoint(value, runtime, breakpoint)
 
-            if (typeof value === 'object' && !Array.isArray(value)) {
-                return keyInObject(value, breakpoint) ? [{ [property]: value[breakpoint] }] : []
-            }
+            return breakpointValue === undefined ? [] : [{ [property]: breakpointValue } as TStyles]
+        })
 
-            return []
-        }) as Array<TStyles>
-
-        return [
-            {
-                [breakpoint]: {
-                    [styleKey]: createStylesValue(stylesPerBreakpoint, normalize),
-                },
+        return {
+            [breakpoint]: {
+                [styleKey]: createStylesValue(stylesPerBreakpoint, normalize),
             },
-        ]
+        }
     })
 
     return deepMergeObjects<Record<string, any>>(

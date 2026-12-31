@@ -89,7 +89,7 @@ export const convertUnistyles = (value: UnistylesValues, runtime: UnistylesRunti
 
         // Transforms
         if (isTransform(unistylesKey, unistylesValue)) {
-            return getTransformStyle(unistylesValue)
+            return getTransformStyle(unistylesValue, runtime)
         }
 
         // React Native's array and object syntaxes, not breakpoints

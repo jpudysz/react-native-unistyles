@@ -47,4 +47,68 @@ describe('filter on web', () => {
             md: { filter: 'brightness(1.5)' },
         })
     })
+
+    it('keeps filters without breakpoints next to ones set per breakpoint', () => {
+        expect(convertUnistyles({ filter: [{ blur: 4 }, { brightness: { md: 0.5 } }] } as never, runtime)).toEqual({
+            filter: 'blur(4px)',
+            md: { filter: 'blur(4px) brightness(0.5)' },
+        })
+    })
+
+    it('uses the nearest smaller breakpoint when a filter has no entry for one', () => {
+        expect(
+            convertUnistyles({ filter: [{ blur: { sm: 4 } }, { brightness: { md: 0.5 } }] } as never, runtime),
+        ).toEqual({
+            filter: '',
+            sm: { filter: 'blur(4px)' },
+            md: { filter: 'blur(4px) brightness(0.5)' },
+        })
+    })
+
+    it('converts dropShadow values set per breakpoint', () => {
+        expect(
+            convertUnistyles(
+                {
+                    filter: [
+                        { blur: 1 },
+                        {
+                            dropShadow: {
+                                offsetX: 0,
+                                offsetY: { sm: 2, md: 8 },
+                                standardDeviation: { sm: 4 },
+                                color: 'red',
+                            },
+                        },
+                    ],
+                } as never,
+                runtime,
+            ),
+        ).toEqual({
+            filter: 'blur(1px)',
+            sm: { filter: 'blur(1px) drop-shadow(red 0 2px 4px)' },
+            md: { filter: 'blur(1px) drop-shadow(red 0 8px 4px)' },
+        })
+    })
+
+    it('converts a whole dropShadow set per breakpoint', () => {
+        expect(
+            convertUnistyles(
+                {
+                    filter: [
+                        {
+                            dropShadow: {
+                                sm: { offsetX: 1, offsetY: 1, color: 'red' },
+                                md: { offsetX: 2, offsetY: 2, color: 'red' },
+                            },
+                        },
+                    ],
+                } as never,
+                runtime,
+            ),
+        ).toEqual({
+            filter: '',
+            sm: { filter: 'drop-shadow(red 1px 1px 0)' },
+            md: { filter: 'drop-shadow(red 2px 2px 0)' },
+        })
+    })
 })
