@@ -1,5 +1,5 @@
 import { CONTENTS_CLASS_NAME } from '../types'
-import { hyphenate, isServer } from '../utils'
+import { hyphenate, isMqMediaQuery, isServer } from '../utils'
 
 type Styles = Map<string, any>
 type StylesMap = Map<string, Map<string, Styles>>
@@ -202,7 +202,20 @@ export class CSSSheet {
         })
     }
 
-    // Every group of the styles map gets created, empty ones too, so a group appended later is always the last one
+    // Like on native, an mq wins over a breakpoint, so breakpoints go before the first mq
+    private getGroupIndex = (sheet: CSSStyleSheet, mediaQuery: string) => {
+        if (isMqMediaQuery(mediaQuery)) {
+            return sheet.cssRules.length
+        }
+
+        const [, firstMqGroup] =
+            Array.from(this.groups).find(([key, group]) => group !== null && isMqMediaQuery(key)) ?? []
+        const index = firstMqGroup ? indexOfRule(sheet, firstMqGroup.rule) : -1
+
+        return index === -1 ? sheet.cssRules.length : index
+    }
+
+    // Every group of the styles map gets created, empty ones too, so groups of the same kind keep the order of the map
     private insertGroups = (sheet: CSSStyleSheet) => {
         if (this.groups.size === this.styles.size) {
             return
@@ -213,7 +226,11 @@ export class CSSSheet {
                 return
             }
 
-            const rule = insertRule(sheet, `${mediaQuery || BASE_MEDIA_QUERY}{}`) as CSSGroupingRule | undefined
+            const rule = insertRule(
+                sheet,
+                `${mediaQuery || BASE_MEDIA_QUERY}{}`,
+                this.getGroupIndex(sheet, mediaQuery),
+            ) as CSSGroupingRule | undefined
 
             this.groups.set(mediaQuery, rule ? { rule, rules: [], classes: new Map(), rejected: new Map() } : null)
         })

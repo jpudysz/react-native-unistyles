@@ -2,7 +2,7 @@ import type { UnistylesValues } from '../../types'
 import type { UnistylesServices } from '../types'
 
 import { convertUnistyles } from '../convert'
-import { hyphenate, isServer } from '../utils'
+import { hyphenate, isMqMediaQuery, isServer } from '../utils'
 import { convertToCSS, getClassNameHash } from './core'
 import { CSSSheet, getDeclarations, getSelector } from './sheet'
 import { safeGetMap } from './utils'
@@ -159,7 +159,14 @@ export class CSSState {
             return acc + themeCss
         }, '')
 
-        for (const [mediaQuery, secondLevelMap] of this.mainMap) {
+        const groups = Array.from(this.mainMap)
+        // Like on native, an mq wins over a breakpoint, so its styles go last
+        const sortedGroups = [
+            ...groups.filter(([mediaQuery]) => !isMqMediaQuery(mediaQuery)),
+            ...groups.filter(([mediaQuery]) => isMqMediaQuery(mediaQuery)),
+        ]
+
+        for (const [mediaQuery, secondLevelMap] of sortedGroups) {
             if (mediaQuery) {
                 styles += `${mediaQuery}{`
             }

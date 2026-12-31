@@ -66,6 +66,77 @@ describe('Web CSS sheet', () => {
         )
     })
 
+    describe('mq and breakpoints', () => {
+        // what mq.only.width(700) and mq.only.width('md') return
+        const wide = ':w[700, Infinity]'
+        const fromMd = ':w[768, Infinity]'
+
+        it('puts an mq after breakpoints that are first used later', () => {
+            const state = createState()
+
+            add(state, 'first', { width: { [wide]: 1 } })
+            add(state, 'second', { width: { md: 2, [wide]: 3 } })
+            add(state, 'third', { width: { xs: 4, md: 5 } })
+
+            expect(describeSheet()).toEqual([
+                '@media all{}',
+                '@media (min-width: 768px){.second{width: 2px;}.third{width: 5px;}}',
+                '@media (min-width: 0px) and (max-width: 767.98px){.third{width: 4px;}}',
+                '@media all and (min-width: 700px){.first{width: 1px;}.second{width: 3px;}}',
+            ])
+            expect(state.getStyles()).toBe(
+                '@media (min-width: 768px){.second{width:2px;}.third{width:5px;}}' +
+                    '@media (min-width: 0px) and (max-width: 767.98px){.third{width:4px;}}' +
+                    '@media all and (min-width: 700px){.first{width:1px;}.second{width:3px;}}',
+            )
+        })
+
+        it('keeps an mq and a breakpoint that cover the same widths apart', () => {
+            const state = createState()
+
+            add(state, 'hash', { width: { [fromMd]: 1, md: 2 } })
+
+            expect(state.getStyles()).toBe(
+                '@media (min-width: 768px){.hash{width:2px;}}@media all and (min-width: 768px){.hash{width:1px;}}',
+            )
+        })
+
+        it('puts an mq last in pseudo-classes too', () => {
+            const state = createState()
+
+            add(state, 'hash', { _hover: { width: { [wide]: 1, md: 2 } } })
+
+            expect(state.getStyles()).toBe(
+                '@media (min-width: 768px){.hash:hover{width:2px;}}@media all and (min-width: 700px){.hash:hover{width:1px;}}',
+            )
+        })
+
+        it('keeps the order in hydrated styles and in a new sheet', () => {
+            const state = createState()
+            const expected = [
+                '@media all{}',
+                '@media (min-width: 768px){.second{width: 2px;}}',
+                '@media all and (min-width: 700px){.first{width: 1px;}}',
+            ]
+
+            state.hydrate({
+                mainState: [
+                    ['', []],
+                    ['@media all and (min-width: 700px)', [['first', [['width', '1px']]]]],
+                    ['@media (min-width: 768px)', [['second', [['width', '2px']]]]],
+                ],
+                mqState: [],
+                config: {} as never,
+            })
+            expect(describeSheet()).toEqual(expected)
+
+            getTag().textContent = ''
+            // Any change fills a rewritten tag again
+            state.remove('missing')
+            expect(describeSheet()).toEqual(expected)
+        })
+    })
+
     it('edits the rule of a re-applied style in place and drops what the style no longer has', () => {
         const state = createState()
 
