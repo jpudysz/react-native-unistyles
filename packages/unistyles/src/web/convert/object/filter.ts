@@ -40,10 +40,12 @@ const getDropShadow = (dropShadow: unknown, runtime: UnistylesRuntime) => {
 
     if (breakpoints.length > 0) {
         return Object.fromEntries(
-            breakpoints.map((breakpoint) => [
-                breakpoint,
-                getDropShadowStyle(dropShadow[breakpoint] as DropShadowValue | string),
-            ]),
+            breakpoints.map((breakpoint) => {
+                const value = dropShadow[breakpoint] as DropShadowValue | string | null | undefined
+
+                // A breakpoint without a value has no shadow
+                return [breakpoint, value ? getDropShadowStyle(value) : value]
+            }),
         )
     }
 

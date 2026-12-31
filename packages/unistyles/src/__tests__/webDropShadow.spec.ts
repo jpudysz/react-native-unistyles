@@ -83,4 +83,23 @@ describe('dropShadow on web', () => {
             ),
         ).toEqual({ filter: 'blur(2px)' })
     })
+
+    it('leaves out a dropShadow without a value for a breakpoint', () => {
+        expect(
+            convertUnistyles(
+                {
+                    filter: [
+                        { dropShadow: '1px 1px red' },
+                        { dropShadow: { sm: undefined, md: '3px 3px blue' } },
+                        { dropShadow: { sm: { offsetX: 5, offsetY: 5, color: 'green' }, md: null } },
+                    ],
+                } as never,
+                runtime,
+            ),
+        ).toEqual({
+            filter: 'drop-shadow(1px 1px red)',
+            sm: { filter: 'drop-shadow(1px 1px red) drop-shadow(green 5px 5px 0)' },
+            md: { filter: 'drop-shadow(1px 1px red) drop-shadow(3px 3px blue)' },
+        })
+    })
 })
