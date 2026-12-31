@@ -5,7 +5,13 @@ import type { Filters } from '../types'
 
 import { isUnistylesMq } from '../../../utils'
 import { hyphenate } from '../../utils'
-import { getStyleBreakpoints, getStyleForBreakpoint, normalizeColor, normalizeNumericValue } from '../utils'
+import {
+    getStyleBreakpoints,
+    getStyleForBreakpoint,
+    isBreakpointValue,
+    normalizeColor,
+    normalizeNumericValue,
+} from '../utils'
 import { getObjectStyle } from './objectStyle'
 
 const getDropShadowStyle = (dropShadow: DropShadowValue | string) => {
@@ -23,58 +29,43 @@ const getDropShadowStyle = (dropShadow: DropShadowValue | string) => {
 const normalizeFilterValue = (key: string, value: number | string) =>
     key === 'blur' ? normalizeNumericValue(value) : value
 
-export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntime) => {
-    const restFilters = filters.filter((filter) => Object.keys(filter)[0] !== 'dropShadow')
-    const dropShadow = (() => {
-        const dropShadowValue = filters.find((filter) => Object.keys(filter)[0] === 'dropShadow')?.dropShadow as Record<
-            string,
-            any
-        >
+const getDropShadow = (dropShadow: unknown, runtime: UnistylesRuntime) => {
+    if (!isBreakpointValue(dropShadow)) {
+        return dropShadow
+    }
 
-        if (typeof dropShadowValue === 'string') {
-            return [{ dropShadow: getDropShadowStyle(dropShadowValue) }]
-        }
+    const breakpoints = Object.keys(dropShadow).filter(
+        (key) => Object.keys(runtime.breakpoints).includes(key) || isUnistylesMq(key),
+    )
 
-        if (typeof dropShadowValue !== 'object') {
-            return []
-        }
-
-        const breakpoints = Object.keys(dropShadowValue).filter(
-            (key) => Object.keys(runtime.breakpoints).includes(key) || isUnistylesMq(key),
+    if (breakpoints.length > 0) {
+        return Object.fromEntries(
+            breakpoints.map((breakpoint) => [
+                breakpoint,
+                getDropShadowStyle(dropShadow[breakpoint] as DropShadowValue | string),
+            ]),
         )
-        const breakpointsDropShadow = Object.fromEntries(
-            breakpoints.map((breakpoint) => [breakpoint, getDropShadowStyle(dropShadowValue[breakpoint])]),
-        )
+    }
 
-        if (breakpoints.length === 0) {
-            const getStyle = (breakpoint: string) =>
-                getDropShadowStyle(getStyleForBreakpoint(dropShadowValue as DropShadowValue, runtime, breakpoint))
-            // Each value of the shadow can be set per breakpoint too
-            const valueBreakpoints = getStyleBreakpoints(dropShadowValue)
+    // Each value of the shadow can be set per breakpoint too
+    const valueBreakpoints = getStyleBreakpoints(dropShadow)
+    const getStyle = (breakpoint: string) =>
+        getDropShadowStyle(getStyleForBreakpoint(dropShadow as DropShadowValue, runtime, breakpoint))
 
-            return [
-                {
-                    dropShadow:
-                        valueBreakpoints.length === 0
-                            ? getStyle('')
-                            : Object.fromEntries(
-                                  valueBreakpoints.map((breakpoint) => [breakpoint, getStyle(breakpoint)]),
-                              ),
-                },
-            ]
-        }
+    return valueBreakpoints.length === 0
+        ? getStyle('')
+        : Object.fromEntries(valueBreakpoints.map((breakpoint) => [breakpoint, getStyle(breakpoint)]))
+}
 
-        return [
-            {
-                dropShadow: breakpointsDropShadow,
-            },
-        ]
-    })()
-
-    return getObjectStyle(
-        [...restFilters, ...dropShadow],
+export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntime) =>
+    getObjectStyle<Record<string, any>>(
+        // CSS applies filters in order, so a shadow stays where it was written
+        filters.map((filter) =>
+            Object.keys(filter)[0] === 'dropShadow'
+                ? { dropShadow: getDropShadow(filter.dropShadow, runtime) }
+                : filter,
+        ),
         'filter',
-        (key, value) => `${hyphenate(key)}(${normalizeFilterValue(key, value as number | string)})`,
+        (key, value) => `${hyphenate(key)}(${normalizeFilterValue(key, value)})`,
         runtime,
     )
-}

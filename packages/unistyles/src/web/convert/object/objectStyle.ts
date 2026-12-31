@@ -11,7 +11,7 @@ const createStylesValue = <TStyles extends Styles>(styles: Array<TStyles>, norma
         .map((style) => {
             const [key] = Object.keys(style)
 
-            if (!key || style[key] === null) {
+            if (!key || style[key] === null || style[key] === undefined) {
                 return undefined
             }
 
