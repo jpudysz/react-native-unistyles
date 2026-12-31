@@ -3,7 +3,7 @@ import { convertUnistyles } from '../web/convert'
 const runtime = { breakpoints: { sm: 0, md: 600 } } as never
 
 describe('filter on web', () => {
-    it('adds px only to blur and deg only to hueRotate', () => {
+    it('adds px only to blur', () => {
         expect(
             convertUnistyles(
                 {
@@ -11,7 +11,6 @@ describe('filter on web', () => {
                         { brightness: 0.5 },
                         { contrast: 2 },
                         { grayscale: 1 },
-                        { hueRotate: 90 },
                         { invert: 1 },
                         { opacity: 0.3 },
                         { saturate: 2 },
@@ -22,7 +21,14 @@ describe('filter on web', () => {
                 runtime,
             ),
         ).toEqual({
-            filter: 'brightness(0.5) contrast(2) grayscale(1) hue-rotate(90deg) invert(1) opacity(0.3) saturate(2) sepia(0.5) blur(4px)',
+            filter: 'brightness(0.5) contrast(2) grayscale(1) invert(1) opacity(0.3) saturate(2) sepia(0.5) blur(4px)',
+        })
+    })
+
+    it('leaves a hueRotate number without a unit, React Native rejects it too', () => {
+        expect(convertUnistyles({ filter: [{ hueRotate: 90 }] }, runtime)).toEqual({ filter: 'hue-rotate(90)' })
+        expect(convertUnistyles({ filter: [{ hueRotate: '90deg' }] }, runtime)).toEqual({
+            filter: 'hue-rotate(90deg)',
         })
     })
 

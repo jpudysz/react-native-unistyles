@@ -14,21 +14,9 @@ const getDropShadowStyle = (dropShadow: DropShadowValue) => {
     return `${normalizeColor(String(color))} ${normalizeNumericValue(offsetX)} ${normalizeNumericValue(offsetY)} ${normalizeNumericValue(standardDeviation)}`
 }
 
-// A number is in pixels for blur and in degrees for hueRotate, CSS takes the other filters without a unit
-const normalizeFilterValue = (key: string, value: number | string) => {
-    if (typeof value !== 'number') {
-        return value
-    }
-
-    switch (key) {
-        case 'blur':
-            return normalizeNumericValue(value)
-        case 'hueRotate':
-            return `${value}deg`
-        default:
-            return value
-    }
-}
+// Only blur takes a length. A hueRotate number stays without a unit, it's invalid in React Native too
+const normalizeFilterValue = (key: string, value: number | string) =>
+    key === 'blur' ? normalizeNumericValue(value) : value
 
 export const getFilterStyle = (filters: Array<Filters>, runtime: UnistylesRuntime) => {
     const restFilters = filters.filter((filter) => Object.keys(filter)[0] !== 'dropShadow')
