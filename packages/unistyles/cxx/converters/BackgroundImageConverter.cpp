@@ -1,6 +1,7 @@
 #include "BackgroundImageConverter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include "RNCompat.h"
 
@@ -206,18 +207,34 @@ folly::dynamic processStopColor(const folly::dynamic &color,
     return static_cast<int32_t>((rgba << 24) | (rgba >> 8));
   }
 
-  // DynamicColorIOS, other platform colors are resolved natively
-  if (color.isObject() && getOrNull(color, "dynamic").isObject()) {
-    folly::dynamic appearances = folly::dynamic::object();
-
-    for (const auto &[appearance, value] : color["dynamic"].items()) {
-      appearances[appearance] = processStopColor(value, processColor);
-    }
-
-    return folly::dynamic::object("dynamic", std::move(appearances));
+  if (!color.isObject()) {
+    return nullptr;
   }
 
-  return color;
+#ifdef ANDROID
+  // PlatformColor, resolved natively
+  return color.count("resource_paths") > 0 ? color : nullptr;
+#else
+  // PlatformColor, resolved natively
+  if (color.count("semantic") > 0) {
+    return color;
+  }
+
+  // DynamicColorIOS
+  const auto &dynamicColor = getOrNull(color, "dynamic");
+
+  if (!dynamicColor.isObject()) {
+    return nullptr;
+  }
+
+  folly::dynamic appearances = folly::dynamic::object();
+
+  for (const auto &[appearance, value] : dynamicColor.items()) {
+    appearances[appearance] = processStopColor(value, processColor);
+  }
+
+  return folly::dynamic::object("dynamic", std::move(appearances));
+#endif
 }
 
 // processColorStops in React Native's processBackgroundImage.js
@@ -275,15 +292,21 @@ processLinearGradient(const folly::dynamic &gradient,
   std::optional<CSSLinearGradientDirection> parsedDirection;
 
   if (!direction.isNull()) {
-    // the CSS parser turns a blank direction into the default one
-    if (!direction.isString() ||
-        direction.getString().find_first_not_of(" \t\r\n\f") ==
-            std::string::npos) {
+    if (!direction.isString()) {
+      return std::nullopt;
+    }
+
+    // the CSS parser skips outer spaces and reads a blank direction as the
+    // default one, React Native rejects both
+    const auto &value = direction.getString();
+
+    if (value.empty() || std::isspace(static_cast<unsigned char>(value.front())) ||
+        std::isspace(static_cast<unsigned char>(value.back()))) {
       return std::nullopt;
     }
 
     auto maybeDirection =
-        parseCSSProperty<CSSLinearGradientDirection>(direction.getString());
+        parseCSSProperty<CSSLinearGradientDirection>(value);
 
     if (!std::holds_alternative<CSSLinearGradientDirection>(maybeDirection)) {
       return std::nullopt;
