@@ -61,12 +61,18 @@ const ThirdPartyProbe = React.memo(() => (
 ))
 
 // Memoized, so only a Unistyles shadow tree update can repaint the gradients, React keeps what it processed last
-const GradientProbes = React.memo(() => (
-    <React.Fragment>
-        <View accessible accessibilityLabel={`${LABELS.probe} linear-gradient`} style={styles.linearGradientProbe} />
-        <View accessible accessibilityLabel={`${LABELS.probe} radial-gradient`} style={styles.radialGradientProbe} />
-    </React.Fragment>
-))
+const GradientProbes = React.memo(() => {
+    const variantStyles = styles.useVariants({ gradient: 'radial' })
+
+    return (
+        <React.Fragment>
+            <View accessible accessibilityLabel={`${LABELS.probe} linear-gradient`} style={styles.linearGradientProbe} />
+            <View accessible accessibilityLabel={`${LABELS.probe} radial-gradient`} style={styles.radialGradientProbe} />
+            <View accessible accessibilityLabel={`${LABELS.probe} linear-gradient-array`} style={styles.linearGradientArrayProbe} />
+            <View accessible accessibilityLabel={`${LABELS.probe} radial-gradient-array`} style={variantStyles.radialGradientArrayProbe} />
+        </React.Fragment>
+    )
+})
 
 // Painted with the probe's theme color, the other probes render their own components
 const THEMED_PROBES = ['background', 'surface', 'primary', 'accent'] as const
@@ -121,6 +127,7 @@ const ScopedProbeCells = () => {
         <React.Fragment>
             <View accessible accessibilityLabel={`${LABELS.probe} scoped-rerender`} style={styles.scopedProbe} />
             <View accessible accessibilityLabel={`${LABELS.probe} scoped-theme-name`} style={styles.scopedThemeNameProbe} />
+            <View accessible accessibilityLabel={`${LABELS.probe} scoped-gradient-array`} style={styles.scopedGradientArrayProbe} />
             {isMounted ? (
                 <React.Fragment>
                     <View accessible accessibilityLabel={`${LABELS.probe} scoped-late`} style={styles.scopedProbe} />
@@ -241,6 +248,65 @@ const styles = StyleSheet.create((theme, rt) => ({
         backgroundSize: [{ x: 16, y: 16 }],
         backgroundPosition: [{ top: 8, left: 8 }],
         backgroundRepeat: [{ x: 'no-repeat', y: 'no-repeat' }]
+    },
+    // the same gradients in React Native's array syntax
+    linearGradientArrayProbe: {
+        width: 24,
+        height: 24,
+        experimental_backgroundImage: [
+            {
+                type: 'linear-gradient',
+                direction: 'to right',
+                colorStops: [
+                    { color: theme.colors.steps[0]!, positions: ['0%', '40%'] },
+                    { color: theme.colors.steps[2]!, positions: ['40%'] }
+                ]
+            }
+        ],
+        backgroundSize: '15px 24px',
+        backgroundPosition: '9px 0',
+        backgroundRepeat: 'no-repeat'
+    },
+    // the array comes from a variant
+    radialGradientArrayProbe: {
+        width: 24,
+        height: 24,
+        backgroundSize: [{ x: 16, y: 16 }],
+        backgroundPosition: [{ top: 8, left: 8 }],
+        backgroundRepeat: [{ x: 'no-repeat', y: 'no-repeat' }],
+        variants: {
+            gradient: {
+                radial: {
+                    experimental_backgroundImage: [
+                        {
+                            type: 'radial-gradient',
+                            shape: 'circle',
+                            size: 'farthest-corner',
+                            position: { top: '25%', left: '25%' },
+                            colorStops: [
+                                { color: theme.colors.steps[1]!, positions: ['0%', '20%'] },
+                                { color: theme.colors.steps[2]!, positions: ['20%'] }
+                            ]
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    // the center is the color of the scope
+    scopedGradientArrayProbe: {
+        width: 24,
+        height: 24,
+        experimental_backgroundImage: [
+            {
+                type: 'linear-gradient',
+                direction: '90deg',
+                colorStops: [
+                    { color: theme.colors.primary, positions: ['0%', '75%'] },
+                    { color: theme.colors.accent, positions: ['75%'] }
+                ]
+            }
+        ]
     },
     status: {
         flex: 1,

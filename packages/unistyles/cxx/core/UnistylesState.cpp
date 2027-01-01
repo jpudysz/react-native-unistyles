@@ -121,6 +121,21 @@ int core::UnistylesState::parseColor(jsi::Runtime& rt, jsi::Value& maybeColor) {
     return this->_colorCache[colorString.utf8(rt).c_str()];
 }
 
+// parseColor throws for an invalid color, here it's std::nullopt
+std::optional<int> core::UnistylesState::tryParseColor(jsi::Runtime& rt, jsi::Value& maybeColor) {
+    if (!maybeColor.isString()) {
+        return std::nullopt;
+    }
+
+    auto isCached = this->_colorCache.contains(maybeColor.asString(rt).utf8(rt));
+
+    if (!isCached && !this->_processColorFn->call(rt, maybeColor).isNumber()) {
+        return std::nullopt;
+    }
+
+    return this->parseColor(rt, maybeColor);
+}
+
 jsi::Array core::UnistylesState::parseBoxShadowString(jsi::Runtime& rt, std::string&& boxShadowString) {
     jsi::Value result = this->_parseBoxShadowStringFn.get()->call(rt, boxShadowString);
 

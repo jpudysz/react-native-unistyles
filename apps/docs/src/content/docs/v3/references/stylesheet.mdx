@@ -173,6 +173,25 @@ const styles = StyleSheet.create(theme => ({
 }))
 ```
 
+On iOS and Android `backgroundImage` and `experimental_backgroundImage` also accept React Native's array of gradient objects:
+
+```tsx /backgroundImage/
+const styles = StyleSheet.create(theme => ({
+    banner: {
+        backgroundImage: [
+            {
+                type: 'linear-gradient',
+                direction: 'to right',
+                colorStops: [
+                    { color: theme.colors.primary, positions: ['0%'] },
+                    { color: theme.colors.accent, positions: ['100%'] }
+                ]
+            }
+        ]
+    }
+}))
+```
+
 An object whose values are all numbers is read as `fontVariationSettings` axes. To use breakpoints, give every breakpoint a string or an axes object, eg. `{ xs: { wght: 400 }, md: { wght: 700 } }`.
 
 ### configure

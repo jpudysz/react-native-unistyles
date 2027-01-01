@@ -93,10 +93,10 @@ export const beaconColor = (sync?: Sync) => sync ? BEACON_COLORS.waiting[sync.se
 // React Native Animated.View (native driver), which flattens its two unistyles into one style object
 // Painted below <ScopedTheme name="dark"> in every theme: one re-renders by itself, the others mount after the scope rendered,
 // `scoped-theme-name` is painted from `rt.themeName`
-export const SCOPED_PROBES = ['scoped-rerender', 'scoped-theme-name', 'scoped-late', 'scoped-with-unistyles'] as const
+export const SCOPED_PROBES = ['scoped-rerender', 'scoped-theme-name', 'scoped-late', 'scoped-with-unistyles', 'scoped-gradient-array'] as const
 
-// Gradients from an `experimental_backgroundImage` string, the host reads their center color, #1030
-export const GRADIENT_PROBES = ['linear-gradient', 'radial-gradient'] as const
+// Gradients from an `experimental_backgroundImage` string (#1030) or array, the host reads their center color
+export const GRADIENT_PROBES = ['linear-gradient', 'radial-gradient', 'linear-gradient-array', 'radial-gradient-array'] as const
 
 export const PROBES = ['background', 'surface', 'primary', 'accent', 'animated', 'native-animated', 'third-party', ...GRADIENT_PROBES, ...SCOPED_PROBES] as const
 
@@ -124,6 +124,8 @@ export const PROBE_COLORS = Object.fromEntries(
             'third-party': colors.accent,
             'linear-gradient': colors.steps[0]!,
             'radial-gradient': colors.steps[1]!,
+            'linear-gradient-array': colors.steps[0]!,
+            'radial-gradient-array': colors.steps[1]!,
             ...Object.fromEntries(SCOPED_PROBES.map(probe => [probe, themes.dark.colors.primary]))
         }]
     })
