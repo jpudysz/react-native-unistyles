@@ -1,6 +1,7 @@
 #include "BackgroundImageConverter.h"
 
 #include <algorithm>
+#include <cmath>
 #include "RNCompat.h"
 
 #if __has_include(<react/featureflags/ReactNativePublicFeatureFlags.h>)
@@ -192,6 +193,19 @@ folly::dynamic processStopColor(const folly::dynamic &color,
     return processColor(color.getString());
   }
 
+  // RGBA to ARGB
+  if (color.isNumber()) {
+    auto value = color.asDouble();
+
+    if (!(value >= 0 && value <= 0xffffffff) || value != std::floor(value)) {
+      return nullptr;
+    }
+
+    auto rgba = static_cast<uint32_t>(value);
+
+    return static_cast<int32_t>((rgba << 24) | (rgba >> 8));
+  }
+
   // DynamicColorIOS, other platform colors are resolved natively
   if (color.isObject() && getOrNull(color, "dynamic").isObject()) {
     folly::dynamic appearances = folly::dynamic::object();
@@ -261,7 +275,10 @@ processLinearGradient(const folly::dynamic &gradient,
   std::optional<CSSLinearGradientDirection> parsedDirection;
 
   if (!direction.isNull()) {
-    if (!direction.isString()) {
+    // the CSS parser turns a blank direction into the default one
+    if (!direction.isString() ||
+        direction.getString().find_first_not_of(" \t\r\n\f") ==
+            std::string::npos) {
       return std::nullopt;
     }
 
