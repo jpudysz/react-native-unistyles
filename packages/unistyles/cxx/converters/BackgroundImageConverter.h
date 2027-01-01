@@ -7,8 +7,8 @@
 
 namespace margelo::nitro::unistyles::converters {
 
-// null for an invalid color
-using ProcessColor = std::function<folly::dynamic(const std::string &color)>;
+// React Native's processColor, null for an invalid color
+using ProcessColor = std::function<folly::dynamic(const folly::dynamic &color)>;
 
 bool isBackgroundImagePropName(const std::string &propertyName);
 bool hasSafeBackgroundImageColorStops(const folly::dynamic &backgroundImages);

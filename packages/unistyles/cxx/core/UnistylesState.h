@@ -2,6 +2,7 @@
 
 #include <string>
 #include <optional>
+#include <folly/dynamic.h>
 #include <jsi/jsi.h>
 #include <vector>
 #include "Helpers.h"
@@ -34,7 +35,7 @@ struct UnistylesState {
     jsi::Object getCurrentJSTheme(jsi::Runtime& rt);
     jsi::Object getJSThemeByName(jsi::Runtime& rt, std::string& themeName);
     int parseColor(jsi::Runtime& rt, jsi::Value& color);
-    std::optional<int> tryParseColor(jsi::Runtime& rt, jsi::Value& color);
+    folly::dynamic processColor(jsi::Runtime& rt, const folly::dynamic& color);
     jsi::Array parseBoxShadowString(jsi::Runtime& rt, std::string&& boxShadowString);
     void computeCurrentBreakpoint(int screenWidth);
     void registerProcessColorFunction(jsi::Function&& fn);

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include "RNCompat.h"
 
 #if __has_include(<react/featureflags/ReactNativePublicFeatureFlags.h>)
@@ -187,56 +186,6 @@ const folly::dynamic &getOrNull(const folly::dynamic &object, const char *key) {
   return value != nullptr ? *value : null;
 }
 
-// React Native's processColor.js, null for an invalid color
-folly::dynamic processStopColor(const folly::dynamic &color,
-                                const ProcessColor &processColor) {
-  if (color.isString()) {
-    return processColor(color.getString());
-  }
-
-  // RGBA to ARGB
-  if (color.isNumber()) {
-    auto value = color.asDouble();
-
-    if (!(value >= 0 && value <= 0xffffffff) || value != std::floor(value)) {
-      return nullptr;
-    }
-
-    auto rgba = static_cast<uint32_t>(value);
-
-    return static_cast<int32_t>((rgba << 24) | (rgba >> 8));
-  }
-
-  if (!color.isObject()) {
-    return nullptr;
-  }
-
-#ifdef ANDROID
-  // PlatformColor, resolved natively
-  return color.count("resource_paths") > 0 ? color : nullptr;
-#else
-  // PlatformColor, resolved natively
-  if (color.count("semantic") > 0) {
-    return color;
-  }
-
-  // DynamicColorIOS
-  const auto &dynamicColor = getOrNull(color, "dynamic");
-
-  if (!dynamicColor.isObject()) {
-    return nullptr;
-  }
-
-  folly::dynamic appearances = folly::dynamic::object();
-
-  for (const auto &[appearance, value] : dynamicColor.items()) {
-    appearances[appearance] = processStopColor(value, processColor);
-  }
-
-  return folly::dynamic::object("dynamic", std::move(appearances));
-#endif
-}
-
 // processColorStops in React Native's processBackgroundImage.js
 std::optional<folly::dynamic>
 processColorStops(const folly::dynamic &colorStops,
@@ -258,9 +207,9 @@ processColorStops(const folly::dynamic &colorStops,
     // transition hint, eg. red, 20%, blue
     auto isHint = color.isNull() && hasPositions && positions.size() == 1;
     auto processedColor =
-        isHint ? folly::dynamic(nullptr) : processStopColor(color, processColor);
+        isHint ? folly::dynamic(nullptr) : processColor(color);
 
-    if (!isHint && processedColor.isNull()) {
+    if (processedColor.isNull() && !isHint) {
       return std::nullopt;
     }
 
@@ -441,16 +390,15 @@ processBackgroundImageArray(const folly::dynamic &backgroundImages,
     }
 
     const auto &type = getOrNull(backgroundImage, "type");
-    auto isLinear = type == "linear-gradient";
+    std::optional<folly::dynamic> gradient;
 
-    if (!isLinear && type != "radial-gradient") {
+    if (type == "linear-gradient") {
+      gradient = processLinearGradient(backgroundImage, std::move(*colorStops));
+    } else if (type == "radial-gradient") {
+      gradient = processRadialGradient(backgroundImage, std::move(*colorStops));
+    } else {
       continue;
     }
-
-    auto gradient = isLinear ? processLinearGradient(backgroundImage,
-                                                     std::move(*colorStops))
-                             : processRadialGradient(backgroundImage,
-                                                     std::move(*colorStops));
 
     if (!gradient.has_value()) {
       return folly::dynamic::array();

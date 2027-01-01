@@ -1196,11 +1196,8 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                         return;
                     }
 
-                    auto processColor = [&rt, &state](const std::string& color) -> folly::dynamic {
-                        auto colorValue = jsi::Value(jsi::String::createFromUtf8(rt, color));
-                        auto parsedColor = state.tryParseColor(rt, colorValue);
-
-                        return parsedColor.has_value() ? folly::dynamic(parsedColor.value()) : folly::dynamic(nullptr);
+                    auto processColor = [&rt, &state](const folly::dynamic& color) {
+                        return state.processColor(rt, color);
                     };
                     auto maybeBackgroundImage = propertyValue.isString()
                         ? converters::parseBackgroundImageString(propertyValue.asString(rt).utf8(rt))
