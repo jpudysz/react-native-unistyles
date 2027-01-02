@@ -121,6 +121,25 @@ int core::UnistylesState::parseColor(jsi::Runtime& rt, jsi::Value& maybeColor) {
     return this->_colorCache[colorString.utf8(rt).c_str()];
 }
 
+// React Native's processColor for any color, eg. a number or PlatformColor, null for an invalid one
+folly::dynamic core::UnistylesState::processColor(jsi::Runtime& rt, const folly::dynamic& color) {
+    if (color.isString()) {
+        auto cachedColor = this->_colorCache.find(color.getString());
+
+        if (cachedColor != this->_colorCache.end()) {
+            return static_cast<int>(cachedColor->second);
+        }
+    }
+
+    auto processedColor = jsi::dynamicFromValue(rt, this->_processColorFn->call(rt, jsi::valueFromDynamic(rt, color)));
+
+    if (color.isString() && processedColor.isNumber()) {
+        this->_colorCache[color.getString()] = static_cast<uint32_t>(processedColor.asInt());
+    }
+
+    return processedColor;
+}
+
 jsi::Array core::UnistylesState::parseBoxShadowString(jsi::Runtime& rt, std::string&& boxShadowString) {
     jsi::Value result = this->_parseBoxShadowStringFn.get()->call(rt, boxShadowString);
 

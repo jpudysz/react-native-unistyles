@@ -142,11 +142,12 @@ Suspense) nodes are counted, not compared, they get fresh styles when restored.
   until the e2e route starts a run. Then it shows a beacon, six themed probes, a 3rd party component from
   `node_modules` (`third-party`, a memoized `Card` of `e2e/third-party-card` that forwards a unistyle to its View),
   two memoized gradients from `experimental_backgroundImage` strings (`linear-gradient`, `radial-gradient`, only a
-  shadow tree update repaints them, #1030), drawn as one tile placed with `backgroundSize`, `backgroundPosition` and
+  shadow tree update repaints them, #1030) and the same two from arrays of gradient objects (`linear-gradient-array`,
+  `radial-gradient-array` from a variant), drawn as one tile placed with `backgroundSize`, `backgroundPosition` and
   `backgroundRepeat` (strings on `linear-gradient`, React Native's array syntax on `radial-gradient`), so a lost layer
   prop moves another color under the center,
-  three probes below `<ScopedTheme name="dark">` (one re-renders by itself, two mount after the scope rendered, the
-  scope itself never renders again) and the current marker (`E2E CHECKPOINT <n> <theme> #<seq>`, `E2E TAP <testID> #<seq>`,
+  five probes below `<ScopedTheme name="dark">` (three re-render by themselves, one of them a gradient array, two mount
+  after the scope rendered, the scope itself never renders again) and the current marker (`E2E CHECKPOINT <n> <theme> #<seq>`, `E2E TAP <testID> #<seq>`,
   `E2E RESULT PASS|FAIL #<seq>`).
 - At a sync point the runner blocks and the beacon turns magenta or yellow (by sync parity). The host polls screenshots
   until the beacon shows the next sync, only then reads the accessibility tree, and answers by tapping the beacon or the
@@ -162,7 +163,7 @@ Suspense) nodes are counted, not compared, they get fresh styles when restored.
 ## Mutation check
 
 Each fix was reverted (or its mechanism disabled) in a Release build and the suite failed with a report pointing at
-the cause (2026-10-02, iOS 27 simulator, iPhone Air; M6 to M8 rechecked and M9 to M11 added 2026-10-03 on iOS and Android, M12 and M13 added 2026-10-05, M14 added 2026-10-06, M17 and M18 added 2026-10-22, M19 added 2026-10-23, M20 to M22 added 2026-10-22, M23 added 2026-10-30, M24 added 2026-11-16, M25 and M26 added 2026-11-21, M27 added 2026-11-23, M28 added 2026-12-23):
+the cause (2026-10-02, iOS 27 simulator, iPhone Air; M6 to M8 rechecked and M9 to M11 added 2026-10-03 on iOS and Android, M12 and M13 added 2026-10-05, M14 added 2026-10-06, M17 and M18 added 2026-10-22, M19 added 2026-10-23, M20 to M22 added 2026-10-22, M23 added 2026-10-30, M24 added 2026-11-16, M25 and M26 added 2026-11-21, M27 added 2026-11-23, M28 added 2026-12-23, M29 and M30 added 2027-01-01):
 
 | mutation                                                                                   | caught by                                                         | first failure                                                                                   |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -194,6 +195,8 @@ the cause (2026-10-02, iOS 27 simulator, iPhone Air; M6 to M8 rechecked and M9 t
 | M26 #1385 the top inset reads only `statusBars()`, not the `captionBar()` desktop windowing draws over the window (2026-11-21, Android, Pixel Tablet emulator on API 35, `--window desktop`) | `safe-area` (6 failures in 3 reps, every check) | `safe-area rep 1 step 3 (expect insets.safe-area): insets.top expected 42 (react-native-safe-area-context) actual native 0 StyleSheet 0 useUnistyles 0` |
 | M27 shadow tree updates drop a style value that is `undefined` (`jsi::dynamicFromValue` skips it), so a theme change keeps the previous theme's value (2026-11-23, Android, Pixel 9 emulator) | `undefined-reset` (12 failures in 3 reps, every check outside light, 0 mismatches: `verify()` builds its expected props the same way) | `undefined-reset rep 1 step 5 (expect undefined-props.check): width in dark (undefined outside light) expected 40 actual object 200, dynamic 200, variant 200`, the kept element too once it mounts |
 | M28 #1428 `refreshReactNodes` doesn't mark React's nodes dirty (2026-12-23, iOS and Android) | `text-size` (3 failures in 3 reps on each, 0 mismatches) | `text-size rep 1 step 6 (expect text-size.check): footer height expected 89.33 actual 70.33` |
+| M29 `backgroundImage` arrays read as breakpoints by the parser (2027-01-01, iOS and Android) | every checkpoint (`shared-dynamic-fn`) | overlay probes `linear-gradient-array`, `radial-gradient-array` and `scoped-gradient-array`, no gradient is painted |
+| M30 `backgroundImage` arrays sent unprocessed by shadow tree updates (2027-01-01, iOS and Android) | every run on Android, every checkpoint on iOS (`shared-dynamic-fn`) | Android crashes before the runner starts (`Value for direction cannot be cast from String to ReadableNativeMap`), iOS paints no gradient in the same three probes |
 | M23 `rt.rtl` computed by Unistyles' own rule (forceRTL or an RTL locale, ignoring `allowRTL`) instead of React Native's (2026-10-30, Debug builds through the deep link) | `rtl` with an RTL device language and `allowRTL(false)` (Android emulator in `ar-EG`, 3 failures, iOS simulator with `-AppleLanguages (ar)` and an `ar` localization) | `rt rtl expected I18nManager.isRTL false actual native true StyleSheet true useUnistyles true` |
 
 #1266 can't be reverted as a whole, `verify()` reads the registry it introduced, so M4a and M4b disable its two

@@ -1,6 +1,7 @@
 #include "BackgroundImageConverter.h"
 
 #include <algorithm>
+#include <cctype>
 #include "RNCompat.h"
 
 #if __has_include(<react/featureflags/ReactNativePublicFeatureFlags.h>)
@@ -92,25 +93,27 @@ std::string toKeyword(CSSLinearGradientDirectionKeyword keyword) {
   return "to bottom right";
 }
 
-folly::dynamic toLinearGradient(const CSSLinearGradientFunction &gradient) {
-  folly::dynamic direction =
-      folly::dynamic::object("type", "angle")("value", 180.0);
-
-  if (gradient.direction.has_value()) {
-    const auto &value = gradient.direction->value;
-
-    direction =
-        std::holds_alternative<CSSAngle>(value)
-            ? folly::dynamic::object("type", "angle")(
-                  "value", std::get<CSSAngle>(value).degrees)
-            : folly::dynamic::object("type", "keyword")(
-                  "value",
-                  toKeyword(std::get<CSSLinearGradientDirectionKeyword>(value)));
+folly::dynamic
+toDirection(const std::optional<CSSLinearGradientDirection> &direction) {
+  if (!direction.has_value()) {
+    return folly::dynamic::object("type", "angle")("value", 180.0);
   }
 
+  const auto &value = direction->value;
+
+  if (std::holds_alternative<CSSAngle>(value)) {
+    return folly::dynamic::object("type", "angle")(
+        "value", std::get<CSSAngle>(value).degrees);
+  }
+
+  return folly::dynamic::object("type", "keyword")(
+      "value", toKeyword(std::get<CSSLinearGradientDirectionKeyword>(value)));
+}
+
+folly::dynamic toLinearGradient(const CSSLinearGradientFunction &gradient) {
   return folly::dynamic::object("type", "linear-gradient")(
-      "direction", std::move(direction))("colorStops",
-                                         toColorStops(gradient.items));
+      "direction", toDirection(gradient.direction))(
+      "colorStops", toColorStops(gradient.items));
 }
 
 std::string toSizeKeyword(CSSRadialGradientSizeKeyword keyword) {
@@ -176,6 +179,133 @@ folly::dynamic toRadialGradient(const CSSRadialGradientFunction &gradient) {
                                        toColorStops(gradient.items));
 }
 
+const folly::dynamic &getOrNull(const folly::dynamic &object, const char *key) {
+  static const folly::dynamic null = nullptr;
+  const auto *value = object.get_ptr(key);
+
+  return value != nullptr ? *value : null;
+}
+
+// processColorStops in React Native's processBackgroundImage.js
+std::optional<folly::dynamic>
+processColorStops(const folly::dynamic &colorStops,
+                  const ProcessColor &processColor) {
+  if (!colorStops.isArray()) {
+    return std::nullopt;
+  }
+
+  folly::dynamic processedColorStops = folly::dynamic::array();
+
+  for (const auto &colorStop : colorStops) {
+    if (!colorStop.isObject()) {
+      return std::nullopt;
+    }
+
+    const auto &color = getOrNull(colorStop, "color");
+    const auto &positions = getOrNull(colorStop, "positions");
+    auto hasPositions = positions.isArray() && !positions.empty();
+    // transition hint, eg. red, 20%, blue
+    auto isHint = color.isNull() && hasPositions && positions.size() == 1;
+    auto processedColor =
+        isHint ? folly::dynamic(nullptr) : processColor(color);
+
+    if (processedColor.isNull() && !isHint) {
+      return std::nullopt;
+    }
+
+    if (!hasPositions) {
+      processedColorStops.push_back(
+          folly::dynamic::object("color", processedColor)("position", nullptr));
+
+      continue;
+    }
+
+    for (const auto &position : positions) {
+      if (!position.isNumber() &&
+          !(position.isString() && position.getString().ends_with('%'))) {
+        return std::nullopt;
+      }
+
+      processedColorStops.push_back(folly::dynamic::object(
+          "color", processedColor)("position", position));
+    }
+  }
+
+  return processedColorStops;
+}
+
+std::optional<folly::dynamic>
+processLinearGradient(const folly::dynamic &gradient,
+                      folly::dynamic &&colorStops) {
+  const auto &direction = getOrNull(gradient, "direction");
+  std::optional<CSSLinearGradientDirection> parsedDirection;
+
+  if (!direction.isNull()) {
+    if (!direction.isString()) {
+      return std::nullopt;
+    }
+
+    // the CSS parser skips outer spaces and reads a blank direction as the
+    // default one, React Native rejects both
+    const auto &value = direction.getString();
+
+    if (value.empty() || std::isspace(static_cast<unsigned char>(value.front())) ||
+        std::isspace(static_cast<unsigned char>(value.back()))) {
+      return std::nullopt;
+    }
+
+    auto maybeDirection =
+        parseCSSProperty<CSSLinearGradientDirection>(value);
+
+    if (!std::holds_alternative<CSSLinearGradientDirection>(maybeDirection)) {
+      return std::nullopt;
+    }
+
+    parsedDirection = std::get<CSSLinearGradientDirection>(maybeDirection);
+  }
+
+  return folly::dynamic::object("type", "linear-gradient")(
+      "direction", toDirection(parsedDirection))("colorStops",
+                                                 std::move(colorStops));
+}
+
+std::optional<folly::dynamic>
+processRadialGradient(const folly::dynamic &gradient,
+                      folly::dynamic &&colorStops) {
+  folly::dynamic shape = "ellipse";
+  folly::dynamic size = "farthest-corner";
+  folly::dynamic position = folly::dynamic::object("top", "50%")("left", "50%");
+
+  if (const auto &value = getOrNull(gradient, "shape"); !value.isNull()) {
+    if (value != "circle" && value != "ellipse") {
+      return std::nullopt;
+    }
+
+    shape = value;
+  }
+
+  if (const auto &value = getOrNull(gradient, "size"); !value.isNull()) {
+    auto isKeyword = value == "closest-side" || value == "closest-corner" ||
+                     value == "farthest-side" || value == "farthest-corner";
+    auto isExplicitSize = value.isObject() && !getOrNull(value, "x").isNull() &&
+                          !getOrNull(value, "y").isNull();
+
+    if (!isKeyword && !isExplicitSize) {
+      return std::nullopt;
+    }
+
+    size = value;
+  }
+
+  if (const auto &value = getOrNull(gradient, "position"); !value.isNull()) {
+    position = value;
+  }
+
+  return folly::dynamic::object("type", "radial-gradient")(
+      "shape", std::move(shape))("size", std::move(size))(
+      "position", std::move(position))("colorStops", std::move(colorStops));
+}
+
 } // namespace
 #endif
 
@@ -235,10 +365,60 @@ parseBackgroundImageString(const std::string &backgroundImageString) {
 #endif
 }
 
-// React Native parses background image strings natively since 0.83, but only
-// with enableNativeCSSParsing. Otherwise its view props expect the processed
-// array and read a string as no background image.
-bool canReactNativeParseBackgroundImageString() {
+// Array.isArray branch of React Native's processBackgroundImage.js, one invalid
+// gradient clears all of them
+std::optional<folly::dynamic>
+processBackgroundImageArray(const folly::dynamic &backgroundImages,
+                            const ProcessColor &processColor) {
+#ifdef UNISTYLES_HAS_RN_BACKGROUND_IMAGE_PARSER
+  folly::dynamic processedBackgroundImages = folly::dynamic::array();
+
+  if (!backgroundImages.isArray()) {
+    return processedBackgroundImages;
+  }
+
+  for (const auto &backgroundImage : backgroundImages) {
+    if (!backgroundImage.isObject()) {
+      return folly::dynamic::array();
+    }
+
+    auto colorStops =
+        processColorStops(getOrNull(backgroundImage, "colorStops"), processColor);
+
+    if (!colorStops.has_value()) {
+      return folly::dynamic::array();
+    }
+
+    const auto &type = getOrNull(backgroundImage, "type");
+    std::optional<folly::dynamic> gradient;
+
+    if (type == "linear-gradient") {
+      gradient = processLinearGradient(backgroundImage, std::move(*colorStops));
+    } else if (type == "radial-gradient") {
+      gradient = processRadialGradient(backgroundImage, std::move(*colorStops));
+    } else {
+      continue;
+    }
+
+    if (!gradient.has_value()) {
+      return folly::dynamic::array();
+    }
+
+    processedBackgroundImages.push_back(std::move(*gradient));
+  }
+
+  return hasSafeBackgroundImageColorStops(processedBackgroundImages)
+             ? std::move(processedBackgroundImages)
+             : folly::dynamic::array();
+#else
+  return std::nullopt;
+#endif
+}
+
+// React Native parses background images natively since 0.83, but only with
+// enableNativeCSSParsing. Otherwise its view props expect the processed array,
+// so they read a string as no background image.
+bool canReactNativeParseBackgroundImage() {
 #if REACT_NATIVE_VERSION_MAJOR > 0 || REACT_NATIVE_VERSION_MINOR >= 83
   return UNISTYLES_RN_FEATURE_FLAGS::enableNativeCSSParsing();
 #else

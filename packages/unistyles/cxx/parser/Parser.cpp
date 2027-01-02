@@ -18,6 +18,11 @@ using Variants = std::vector<std::pair<std::string, std::string>>;
 
 namespace {
 
+// React Native accepts arrays for these props, they are not breakpoints
+bool isBackgroundPropName(const std::string& propertyName) {
+    return converters::isBackgroundImagePropName(propertyName) || converters::isBackgroundLayerPropName(propertyName);
+}
+
 bool isSupportedLength(const CSSLength& length) {
     return length.unit == CSSLengthUnit::Px;
 }
@@ -627,7 +632,7 @@ jsi::Object parser::Parser::parseStyle(jsi::Runtime& rt, Unistyle::Shared unisty
             return;
         }
 
-        if (converters::isBackgroundLayerPropName(propertyName) && propertyValueObject.isArray(rt)) {
+        if (isBackgroundPropName(propertyName) && propertyValueObject.isArray(rt)) {
             parsedStyle.setProperty(rt, jsi::PropNameID::forUtf8(rt, propertyName), propertyValue);
 
             return;
@@ -636,7 +641,7 @@ jsi::Object parser::Parser::parseStyle(jsi::Runtime& rt, Unistyle::Shared unisty
         // 'mq' or 'breakpoints'
         auto valueFromBreakpoint = getValueFromBreakpoints(rt, unistyle, propertyValueObject);
 
-        if (converters::isBackgroundLayerPropName(propertyName) && valueFromBreakpoint.isObject() && valueFromBreakpoint.asObject(rt).isArray(rt)) {
+        if (isBackgroundPropName(propertyName) && valueFromBreakpoint.isObject() && valueFromBreakpoint.asObject(rt).isArray(rt)) {
             parsedStyle.setProperty(rt, jsi::PropNameID::forUtf8(rt, propertyName), valueFromBreakpoint);
 
             return;
@@ -1109,7 +1114,7 @@ jsi::Value parser::Parser::parseSecondLevel(jsi::Runtime &rt, Unistyle::Shared u
 
         auto isArray = nestedObjectStyle.isArray(rt);
 
-        if (converters::isBackgroundLayerPropName(propertyName) && isArray) {
+        if (isBackgroundPropName(propertyName) && isArray) {
             parsedStyle.setProperty(rt, propertyName.c_str(), propertyValue);
 
             return;
@@ -1179,9 +1184,9 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                     return;
                 }
 
-                if (converters::isBackgroundImagePropName(propertyName) && propertyValue.isString()) {
-                    // React Native parses the raw string natively and reads an array as the unprocessed syntax
-                    if (converters::canReactNativeParseBackgroundImageString()) {
+                if (converters::isBackgroundImagePropName(propertyName) && (propertyValue.isString() || propertyValue.isObject())) {
+                    // React Native parses the raw value natively and reads an array as the unprocessed syntax
+                    if (converters::canReactNativeParseBackgroundImage()) {
                         convertedStyles.setProperty(
                             rt,
                             propertyName.c_str(),
@@ -1191,7 +1196,12 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                         return;
                     }
 
-                    auto maybeBackgroundImage = converters::parseBackgroundImageString(propertyValue.asString(rt).utf8(rt));
+                    auto processColor = [&rt, &state](const folly::dynamic& color) {
+                        return state.processColor(rt, color);
+                    };
+                    auto maybeBackgroundImage = propertyValue.isString()
+                        ? converters::parseBackgroundImageString(propertyValue.asString(rt).utf8(rt))
+                        : converters::processBackgroundImageArray(jsi::dynamicFromValue(rt, propertyValue), processColor);
 
                     if (maybeBackgroundImage.has_value()) {
                         convertedStyles.setProperty(
@@ -1203,7 +1213,7 @@ folly::dynamic parser::Parser::parseStylesToShadowTreeStyles(jsi::Runtime& rt, c
                         return;
                     }
 
-                    // without a converter (React Native < 0.83) a raw string reads as no background image,
+                    // without a converter (React Native < 0.83) a raw value reads as no background image,
                     // so leave the prop to React, which processes it in JS
                     skippedPropNames.insert(propertyName);
 
