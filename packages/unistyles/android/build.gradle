@@ -91,6 +91,9 @@ if (isNewArchitectureEnabled()) {
 
 android {
     compileSdkVersion safeExtGet('compileSdkVersion', 35)
+    if (rootProject.ext.has("ndkVersion")) {
+        ndkVersion rootProject.ext.ndkVersion
+    }
     namespace "com.unistyles"
 
     defaultConfig {
